@@ -1,3 +1,6 @@
+import { saber } from './saber.js'
+import { flare } from './effects.js'
+import { face } from './head.js'
 import * as T from 'three'
 import { alloy } from './lighting.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -45,76 +48,76 @@ function panel(p, c, x, y, z, w, h, d, angle = 0, light = false) {
   m.rotation.z = angle
   return m
 }
-const paint = alloy(0.53, 0.62, 0.00048)
+const paint = alloy(0.68, 0.81, 0.00125)
 function finish(p) {
   bake(p, paint)
 }
 
 function helmet(torso, kind) {
   const h = group(torso, 0.042, 0.786)
-  ball(h, navy, -0.018, 0, 0, 0.162, 0.182, 0.154)
-  ball(h, blue, -0.027, 0.043, 0, 0.17, 0.168, 0.164)
-  const crest = part(h, new T.TorusGeometry(0.165, 0.014, 8, 36, Math.PI), sky, -0.026, 0.045, 0)
-  crest.scale.set(0.99, 1, 2.65)
-  panel(h, cobalt, -0.112, -0.064, 0, 0.118, 0.127, 0.223, 0.18)
-  // Overlapping cheek guards and an inset optical band under a reinforced brow.
-  panel(h, navy, 0.097, -0.086, 0, 0.136, 0.153, 0.206, -0.29)
-  panel(h, blue, 0.107, -0.123, 0, 0.12, 0.089, 0.163, -0.3)
-  ball(h, 0x081724, 0.07, 0.002, 0, 0.136, 0.092, 0.152)
-  for (const s of [-1, 1]) {
-    const ear = group(h, -0.052, -0.018, s * 0.15)
-    ear.rotation.x = (s * Math.PI) / 2
-    ring(ear, navy, 0, 0.076, 0.05)
-    ring(ear, silver, 0.03, 0.063, 0.017)
-    ring(ear, navy, 0.043, 0.052, 0.015)
-    ring(ear, red, 0.053, 0.036, 0.012)
-    ball(ear, 0xff4931, 0, 0.06, 0, 0.019, 0.004, 0.019, true)
-    panel(h, sky, 0.02, -0.067, s * 0.126, 0.12, 0.043, 0.042, -0.88)
-    panel(h, blue, 0.085, -0.076, s * 0.104, 0.133, 0.063, 0.04, 0.39)
-    panel(h, blue, 0.087, 0.084, s * 0.082, 0.157, 0.037, 0.102, -0.13).rotation.y = 0.29 * s
-    panel(h, sky, 0.137, 0.057, s * 0.073, 0.052, 0.017, 0.137, -0.18).rotation.y = -0.65 * s
-    for (let i = 0; i < 3; i++)
-      panel(h, joint, 0.08 + i * 0.022, -0.087 + i * 0.011, s * 0.127, 0.011, 0.035, 0.006, -0.4)
-    // The lateral strips follow the curve of the smoked visor.
-    for (let j = 0; j < 10; j++) {
-      const a = 0.09 + j * 0.105
-      panel(
+  const hair = [0x161a20, 0x522920, 0xadb5b9][kind]
+  ball(h, kind ? hair : navy, -0.047, 0.006, 0, 0.182, 0.192, 0.164)
+  ball(h, kind ? hair : blue, -0.006, 0.122, 0, 0.195, 0.103, 0.173)
+  if (!kind) {
+    panel(h, cobalt, 0.153, 0.146, 0, 0.07, 0.066, 0.215, -0.32)
+    panel(h, sky, 0.031, 0.206, 0, 0.223, 0.04, 0.062, -0.16)
+    panel(h, red, 0.187, 0.151, 0, 0.028, 0.057, 0.052, 0.48, true)
+  } else {
+    // Swept layered crops and lateral interface cables.
+    for (let i = -10; i <= 10; i++) {
+      const curl = ball(
         h,
-        ice,
-        0.07 + 0.136 * Math.cos(a),
-        0.001 + j * 0.002,
-        s * 0.153 * Math.sin(a),
-        0.007,
-        0.016,
-        0.018,
-        0,
-        true,
-      ).rotation.y = -s * a
+        i % 3 ? hair : kind === 1 ? 0x783523 : 0xdfe5e8,
+        0.008,
+        0.169 - 0.00074 * i * i,
+        i * 0.014,
+        0.182 - 0.00064 * i * i,
+        0.049 + Math.sin(i * 2) * 0.006,
+        0.046,
+      )
+      curl.rotation.z = kind === 1 ? 0.23 - 0.018 * i : -0.14 + 0.018 * i
+      curl.rotation.y = kind === 1 ? 0.16 : -0.1
     }
-    panel(h, cobalt, -0.126, 0.075, s * 0.084, 0.082, 0.064, 0.052, 0.84)
   }
-  panel(h, navy, 0.156, 0.104, 0, 0.05, 0.099, 0.07, 0.43)
-  panel(h, red, 0.179, 0.112, 0, 0.017, 0.075, 0.044, 0.43, true)
-  for (let j = 0; j < 3; j++) panel(h, navy, 0.173, -0.102 - j * 0.013, 0, 0.014, 0.007, 0.077)
-  if (kind === 1) {
-    for (const s of [-1, 1]) {
-      panel(h, sky, -0.103, 0.143, s * 0.134, 0.066, 0.294, 0.034, 0.76)
-      panel(h, blue, -0.082, 0.104, s * 0.145, 0.099, 0.223, 0.041, 0.76)
-    }
-    panel(h, silver, 0.139, -0.079, 0, 0.061, 0.108, 0.181, -0.36)
-  }
-  if (kind === 2) {
-    panel(h, blue, 0.091, 0.085, 0, 0.25, 0.057, 0.32, -0.06)
-    panel(h, navy, 0.185, 0.002, 0, 0.065, 0.096, 0.271)
-    for (const s of [-1, 1]) {
-      panel(h, ice, 0.219, 0.011, s * 0.073, 0.009, 0.04, 0.085, 0, true)
-      panel(h, sky, -0.145, 0.096, s * 0.11, 0.025, 0.32, 0.028, 0.16)
+  for (const s of [-1, 1]) {
+    const ear = group(h, -0.048, -0.006, s * 0.154)
+    ear.rotation.x = (s * Math.PI) / 2
+    ring(ear, navy, 0, 0.085, 0.048)
+    ring(ear, silver, 0.028, 0.071, 0.014)
+    ring(ear, kind === 2 && s === 1 ? red : cobalt, 0.042, 0.059, 0.02)
+    ring(ear, navy, 0.055, 0.041, 0.009)
+    ring(ear, kind ? ice : red, 0.061, 0.025, 0.008)
+    ball(ear, kind ? ice : 0xff5130, 0, 0.067, 0, 0.014, 0.005, 0.014, true)
+    panel(h, navy, 0.012, -0.091, s * 0.119, 0.126, 0.046, 0.043, -0.85)
+    panel(h, silver, 0.029, -0.086, s * 0.141, 0.099, 0.014, 0.009, -0.85)
+    if (kind === 1) {
+      for (let i = 0; i < 3; i++) {
+        panel(
+          h,
+          i === 1 ? sky : blue,
+          -0.136,
+          0.074 - i * 0.041,
+          s * 0.155,
+          0.243 - i * 0.018,
+          0.036,
+          0.029,
+          -0.63 + i * 0.19,
+        )
+      }
+      panel(h, ice, -0.032, -0.116, s * 0.157, 0.013, 0.134, 0.018, 0.18, true)
+    } else if (kind === 2) {
+      panel(h, navy, -0.124, 0.07, s * 0.158, 0.037, 0.214, 0.03, 0.43)
+      panel(h, red, -0.163, 0.148, s * 0.16, 0.041, 0.086, 0.031, 0.43)
+      panel(h, red, 0.026, 0.03, s * 0.165, 0.107, 0.013, 0.013, 0.39, true)
+    } else {
+      panel(h, blue, -0.04, 0.083, s * 0.138, 0.215, 0.097, 0.056, 0.16)
+      panel(h, sky, 0.058, 0.106, s * 0.132, 0.099, 0.025, 0.04, -0.39)
     }
   }
   finish(h)
+  face(h, kind)
   return h
 }
-
 function leg(root, side) {
   const hip = group(root, 0, 0, side * 0.117)
   ball(hip, navy, 0, -0.09, 0, 0.111, 0.192, 0.104)
@@ -173,6 +176,26 @@ function arm(torso, side, kind) {
   ring(shoulder, cobalt, -0.053, 0.163, 0.024)
   panel(shoulder, sky, 0, 0.053, side * 0.149, 0.141, 0.029, 0.018)
   panel(shoulder, ice, 0.027, 0.011, side * 0.163, 0.075, 0.012, 0.009, 0, true)
+  for (const s of [-1, 1]) {
+    const axle = group(shoulder, s * 0.153, 0, 0)
+    axle.rotation.z = (-s * Math.PI) / 2
+    ring(axle, joint, 0.006, 0.054, 0.022)
+    ring(axle, navy, 0.018, 0.041, 0.01)
+    ring(axle, silver, 0.024, 0.028, 0.006)
+    ring(axle, joint, 0.028, 0.014, 0.006)
+    for (let j = 0; j < 3; j++)
+      panel(
+        shoulder,
+        navy,
+        s * (0.091 - j * 0.011),
+        0.048 + j * 0.019,
+        side * 0.112,
+        0.045,
+        0.009,
+        0.032,
+        -s * 0.46,
+      )
+  }
   ring(shoulder, navy, -0.21, 0.075, 0.248)
   panel(shoulder, sky, 0.02, -0.177, side * 0.034, 0.145, 0.151, 0.116)
   ring(shoulder, silver, -0.276, 0.077, 0.021)
@@ -220,14 +243,29 @@ function arm(torso, side, kind) {
   if (kind === 1 && side === 1) {
     panel(elbow, joint, 0, -0.36, 0, 0.48, 0.052, 0.052)
     panel(elbow, silver, 0.197, -0.36, 0, 0.055, 0.29, 0.095)
-    panel(elbow, 0xff481e, 0.805, -0.36, 0, 1.17, 0.101, 0.048, 0, true)
-    panel(elbow, 0xfffbbc, 0.81, -0.379, 0.023, 1.19, 0.035, 0.028, 0, true)
+    panel(elbow, 0x00ffb7, 0.225, -0.36, 0, 0.046, 0.13, 0.098, 0, true)
   }
   if (kind === 2) {
     panel(elbow, navy, 0.065, -0.425, 0, 0.192, 0.079, 0.067)
     panel(elbow, blue, 0.144, -0.494, 0, 0.124, 0.345, 0.104)
     panel(elbow, ice, 0.153, -0.525, side * 0.051, 0.023, 0.18, 0.01, 0, true)
-    panel(elbow, joint, 0.145, -0.668, 0, 0.084, 0.099, 0.085)
+    const barrel = group(elbow, 0.145, 0)
+    ring(barrel, joint, -0.683, 0.052, 0.116)
+    ring(barrel, silver, -0.675, 0.055, 0.012)
+    ring(barrel, navy, -0.718, 0.06, 0.048)
+    ring(barrel, silver, -0.744, 0.051, 0.01)
+    ring(barrel, 0x08090a, -0.751, 0.04, 0.009)
+    ball(barrel, 0xff561f, 0, -0.756, 0, 0.019, 0.004, 0.019, true)
+    panel(elbow, joint, 0.21, -0.509, 0, 0.023, 0.316, 0.083)
+    panel(elbow, navy, 0.234, -0.62, 0, 0.038, 0.048, 0.045)
+    panel(elbow, ice, 0.234, -0.594, 0, 0.014, 0.006, 0.019, 0, true)
+    for (const s of [-1, 1]) {
+      panel(elbow, joint, 0.107, -0.551, s * 0.052, 0.022, 0.193, 0.009)
+      for (let j = 0; j < 5; j++) {
+        panel(elbow, navy, 0.159, -0.37 - j * 0.027, s * 0.055, 0.062, 0.014, 0.01, -0.25)
+      }
+      ball(elbow, silver, 0.123, -0.388, s * 0.055, 0.009, 0.009, 0.005)
+    }
   }
   finish(elbow)
   return { shoulder, elbow }
@@ -276,18 +314,35 @@ export function pilot(scene, kind = 0) {
   if (kind) {
     // Recolour the baked armour without changing the shared material.
     const palette =
-      kind === 1 ? [0xf63127, 0x861e31, 0xffdfae, 0xffd979] : [0xf29127, 0x35414e, 0xd4eff1, 0x63ffe6]
+      kind === 1 ? [0xd7232c, 0x6d1823, 0xe4b485, 0x31ffce] : [0x1c222b, 0x9f1125, 0xe52331, 0xff4847]
     const swaps = new Map([blue, cobalt, sky, ice].map((c, i) => [c, new T.Color(palette[i])]))
     const source = new T.Color()
     root.traverse((o) => {
-      if (!o.isMesh) return
+      if (!o.isMesh || !o.geometry.attributes.color) return
       const colors = o.geometry.attributes.color
       for (let i = 0; i < colors.count; i++) {
-        const color = swaps.get(source.fromBufferAttribute(colors, i).getHex())
+        const base = source.fromBufferAttribute(colors, i).getHex()
+        let limb = o
+        while (limb.parent !== root && limb.parent !== torso) limb = limb.parent
+        const right = limb === torso ? o.geometry.attributes.position.getZ(i) < 0 : limb.position.z < 0
+        const color = swaps.get(kind === 2 && base === blue && right ? sky : base)
         if (color) colors.setXYZ(i, color.r, color.g, color.b)
       }
     })
   }
+  const swing = kind === 1 ? saber(gun) : null
+  const charge = kind === 0 ? flare(gun.elbow, 0, -0.568, 0, 1, 0x00eaff) : null
+  const loops = charge
+    ? [0.22, 0.31].map((r) => {
+        const loop = new T.Mesh(
+          new T.TorusGeometry(r, 0.011, 5, 36, 4.9),
+          new T.MeshBasicMaterial({ color: 0x88ffff, toneMapped: false }),
+        )
+        gun.elbow.add(loop)
+        loop.position.y = -0.5
+        return loop
+      })
+    : []
   return (p, t, running) => {
     root.position.set(p.x, p.y, 0)
     root.scale.x = p.dir
@@ -305,8 +360,9 @@ export function pilot(scene, kind = 0) {
     const height = dash ? 0.57 : run ? 0.844 + 0.066 * Math.cos(2 * p.run) : 0.879
     torso.position.y = height + (run || dash ? 0 : breathe)
     torso.rotation.z = dash ? -0.96 : run ? -0.35 : air ? -0.21 : -0.148
+    if (kind === 1 && p.shot && p.combo === 5) torso.rotation.z += p.shot > 0.24 ? 0.31 : -0.42
     head.rotation.z = -torso.rotation.z * 0.78
-    head.rotation.y = -0.24
+    head.rotation.y = -0.49
     for (const { hip, knee, foot, side } of legs) {
       hip.position.y = height
       // Solve the thigh and shin angles from the ankle target so the soles stay level.
@@ -330,13 +386,14 @@ export function pilot(scene, kind = 0) {
       foot.rotation.z = bend - Math.atan2(x, y) + (air ? -0.38 : -lift * 1.9)
     }
     const lean = torso.rotation.z
-    gun.shoulder.rotation.y = p.shot ? 0 : -0.24
+    const raised = p.shot || p.charge
+    gun.shoulder.rotation.y = raised ? 0 : -0.24
     // Match the horizontal shot path even as a dash lowers the shoulder.
     const shoulderY = torso.position.y + 0.466 * Math.cos(lean)
     const aim = Math.acos(T.MathUtils.clamp((shoulderY - 1) / 0.334, -1, 1))
-    const gunAngle = p.shot ? aim : dash ? -0.82 : air ? 0.32 : run ? -0.15 - 0.64 * stride : -0.25
+    const gunAngle = raised ? aim : dash ? -0.82 : air ? 0.32 : run ? -0.15 - 0.64 * stride : -0.25
     gun.shoulder.rotation.z = gunAngle - lean
-    gun.elbow.rotation.z = p.shot
+    gun.elbow.rotation.z = raised
       ? Math.PI / 2 - aim + Math.max(0, p.shot - 0.08) * 1.2
       : dash
         ? 0.34
@@ -345,15 +402,23 @@ export function pilot(scene, kind = 0) {
           : 1.61 + breathe
     fist.shoulder.rotation.z = (dash ? -1.3 : run ? 0.95 * stride : air ? -0.92 : 0.32) - lean
     fist.elbow.rotation.z = dash ? 0.65 : run ? 1.19 : 1.45
-    if (kind === 1) {
-      const arc = p.shot ? (p.shot / 0.26 - 0.5) * 2.55 * (p.combo % 2 ? 1 : -1) : 0.69
-      gun.shoulder.rotation.z = (p.shot ? 1.11 : -0.37) - lean
-      gun.elbow.rotation.z = arc - gun.shoulder.rotation.z - lean
+    if (charge) {
+      charge.visible = p.charge > 0.13
+      charge.scale.setScalar(p.charge * 1.8 + 0.1 * Math.cos(39 * t))
+      loops.forEach((o, i) => {
+        o.visible = charge.visible
+        o.scale.setScalar(0.44 + p.charge)
+        o.rotation.set(1.3 + 0.35 * i, t * 3, t * (i ? 11 : -14))
+      })
     }
+    swing?.(p, lean)
     if (kind === 2 && p.shot) {
-      fist.shoulder.rotation.z = 0.65 - lean
-      fist.elbow.rotation.z = 0.92 + p.aim
-      gun.elbow.rotation.z += p.aim
+      for (const [i, arm] of [gun, fist].entries()) {
+        const kick = p.hand === (i ? -1 : 1) ? p.shot * 1.5 : 0
+        const upper = 0.68 + p.aim * 0.82 + i * 0.36
+        arm.shoulder.rotation.z = upper - lean
+        arm.elbow.rotation.z = Math.PI / 2 + p.aim - upper + kick
+      }
     }
   }
 }

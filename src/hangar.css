@@ -578,31 +578,8 @@ h2 {
     width: 90%;
   }
 }
-#comms {
-  position: absolute;
-  top: 16%;
-  left: 50%;
-  transform: translateX(-50%);
-  background: #031523dc;
-  color: #e2f9ff;
-  font-size: 0.98rem;
-  font-weight: 500;
-  max-width: 82%;
-  width: max-content;
-  padding: 0.55em 1em;
-  border-left: 3px solid #50dff8;
-}
-@media (pointer: coarse), (max-width: 650px) {
-  #comms {
-    top: 29%;
-    font-size: 11px;
-  }
-}
 @media (max-width: 490px) {
   #boss {
     top: 12rem;
-  }
-  #comms {
-    top: 17rem;
   }
 }

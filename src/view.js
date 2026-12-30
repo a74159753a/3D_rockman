@@ -28,7 +28,7 @@ export function makeView(canvas, game) {
   platforms.forEach((data, i) => platform(scene, data, i))
   const hero = pilot(scene, game.pilot)
   const gems = game.shards.map(() => shard(scene))
-  const enemies = game.enemies.map((e) => drone(scene, e.kind))
+  const enemies = game.enemies.map((e) => drone(scene, e.kind, level, color))
   const shadow = new T.Mesh(
     new T.CircleGeometry(1, 24),
     new T.MeshBasicMaterial({
@@ -44,14 +44,15 @@ export function makeView(canvas, game) {
   const fx = effects(scene)
   let previousGame
   let shake = 0
-  function effect(type, x, y, dir) {
+  function effect(type, x, y, dir, detail) {
     if (type === 'explode' || type === 'hurt') shake = 0.105
-    fx.emit(type, x, y, dir)
+    if (type === 'cannon' || (type === 'slash' && detail === 5)) shake = 0.15
+    fx.emit(type, x, y, dir, detail)
   }
   for (const o of gems) flare(o, 0, 0, 0.02, 1.16, 0xffae16, 0.66)
   for (const o of enemies) {
     flare(o, 0, 0, 0.59, 0.85, 0xff3a09, 0.92)
-    if (o.userData.kind !== 1)
+    if (!level && o.userData.kind !== 1)
       for (const s of [-1, 1]) flare(o, s * 0.65, -0.176, 0.03, 0.36, 0xff7024, 0.9)
   }
   const dust = new T.BufferGeometry()
@@ -84,7 +85,7 @@ export function makeView(canvas, game) {
   }
   resize()
   window.addEventListener('resize', resize)
-  function draw(g, t, dt, run) {
+  function draw(g, t, dt, run, shot) {
     const p = g.hero
     const arena = g.boss.active
     const tx = arena ? g.boss.left + 7.5 : Math.max(Math.min(10, width * 0.5), p.x + width * 0.21)
@@ -108,16 +109,44 @@ export function makeView(canvas, game) {
       cy + depth * 0.152 + shake * Math.cos(t * 164),
       depth,
     )
-    camera.rotation.x = -0.151
+    camera.rotation.set(-0.151, 0, 0)
+    if (shot) {
+      const u = shot.progress,
+        boss = shot.angle === 'boss'
+      const wide = shot.angle === 'wide',
+        close = shot.angle === 'close'
+      const x = boss ? g.boss.x : p.x,
+        y = boss ? g.boss.y : p.y + (close ? 1.38 : 1.04)
+      const span = boss
+        ? Math.max(8 - u * 2, 6.5 / camera.aspect)
+        : wide
+          ? 5 + u * 4
+          : close
+            ? Math.max(2.15 - u * 0.63, 1.18 / camera.aspect)
+            : 4.8 - u * 2.4
+      const d = (span / Math.tan((camera.fov * Math.PI) / 360)) * 0.5
+      const angle = boss ? -0.5 + u * 0.52 : wide ? 0.28 - u * 0.29 : p.dir * (0.62 - u * 0.36)
+      const focus = x + (wide ? u * width * 0.17 : 0)
+      camera.position.set(
+        focus + d * Math.sin(angle),
+        y + d * (wide ? 0.18 : 0.014),
+        d * Math.cos(angle),
+      )
+      camera.lookAt(focus, y - span * 0.045, 0)
+    }
     motes.position.set(Math.sin(t * 0.6) * 1.3, Math.sin(t) * 0.47, 0)
     track(p.x)
     for (const drawBoss of bosses) drawBoss(g.boss, t, Math.sign(p.x - g.boss.x))
     hazards(g.hazards, t)
-    hero(p, t, run)
+    hero(
+      shot && shot.angle !== 'boss' ? { ...p, shot: 0, charge: 0, dash: 0, ground: true, immune: 0 } : p,
+      t,
+      run && !shot,
+    )
     const floor = platforms.find(([a, b, h]) => a <= p.x && b >= p.x && p.y >= h)
     shadow.visible = !!floor
     if (floor) shadow.position.set(p.x, floor[2] + 0.012, 0)
-    if (p.dash && dt) effect('jet', p.x - p.dir * 0.55, p.y + 0.35, p.dir)
+    if (p.dash && dt && !shot) effect('jet', p.x - p.dashDir * 0.55, p.y + 0.35, p.dashDir)
     rotors.forEach((r, i) => (r.rotation.z = i * 1.6 + t * (0.39 + (i % 3) * 0.07)))
     gems.forEach((obj, i) => {
       const s = g.shards[i]
@@ -136,9 +165,9 @@ export function makeView(canvas, game) {
     })
     for (const pair of shots) pair.forEach((o) => (o.visible = false))
     g.bullets.forEach((b, i) => {
-      shots[i] ??= [projectile(scene, false), projectile(scene, true)]
+      shots[i] ??= [projectile(scene, false, g.pilot === 2), projectile(scene, true)]
       const obj = shots[i][Number(!!b.hostile)]
-      obj.scale.setScalar(b.power ? 2 : 1)
+      obj.scale.setScalar(b.power ? 3 : 1)
       obj.rotation.z = Math.atan2(b.vy, b.vx)
       obj.position.set(b.x, b.y, 0.32)
       obj.visible = true

@@ -60,6 +60,7 @@
     <dialog id="log">
       <form method="dialog"><button aria-label="關閉">✕</button></form>
       <h2>劇情紀錄</h2>
+      <button id="narrate">▶　朗讀序章</button>
       <div id="entries"></div>
     </dialog>
     <main aria-label="月蝕回聲" hidden>
@@ -91,7 +92,18 @@
           </button>
         </div>
       </header>
-      <div id="comms" hidden></div>
+      <div id="weapon" hidden></div>
+      <section id="cinema" hidden>
+        <nav>
+          <button data-voice>配音開啟</button><button id="next">下一句</button
+          ><button id="skip">跳過過場　›</button>
+        </nav>
+        <div>
+          <b></b>
+          <p></p>
+          <i></i>
+        </div>
+      </section>
       <section id="boss" hidden>
         <div><b></b><span></span></div>
         <i></i>
@@ -99,7 +111,7 @@
       <section id="hint">
         <div><kbd>A</kbd><kbd>D</kbd>移動</div>
         <div><kbd>Space</kbd>跳躍</div>
-        <div><kbd>J</kbd>攻擊</div>
+        <div><kbd>J</kbd><span id="attackHint">攻擊</span></div>
         <div><kbd>Shift</kbd>衝刺</div>
       </section>
       <section id="touch">
@@ -118,7 +130,7 @@
           <button id="select">返回選關</button>
           <button id="retry">重試首領戰</button>
           <button id="restart">重新挑戰</button>
-          <button id="audio">音效開啟</button>
+          <button data-voice>配音開啟</button><button id="audio">音效開啟</button>
         </div>
       </section>
     </main>

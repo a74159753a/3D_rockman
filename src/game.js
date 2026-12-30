@@ -1,3 +1,4 @@
+import { attack } from './weapons.js'
 import { layout } from './campaign.js'
 import { createBoss, updateBoss, updateHazards, hit } from './encounter.js'
 export const maxHP = 8
@@ -79,6 +80,11 @@ export function createGame(level = 0, pilot = 0) {
       run: 0,
       vx: 0,
       combo: 0,
+      chain: 0,
+      queued: 0,
+      trigger: false,
+      charge: 0,
+      hand: -1,
       aim: 0,
       hover: 0.75,
       extra: true,
@@ -91,7 +97,7 @@ export function tick(g, keys, emit = () => {}) {
   g.time += step
   const { hero: p, platforms, level, pilot } = g
   const axis = Number(!!keys.right) - Number(!!keys.left)
-  for (const key of ['immune', 'cooldown', 'dash', 'shot', 'buffer', 'grace'])
+  for (const key of ['immune', 'cooldown', 'dash', 'shot', 'buffer', 'grace', 'chain', 'queued'])
     p[key] = Math.max(0, p[key] - step)
   if (p.ground) {
     p.grace = 0.095
@@ -101,6 +107,7 @@ export function tick(g, keys, emit = () => {}) {
   if (keys.jump) p.buffer = 0.13
   if (axis && !p.dash) p.dir = axis
   if (keys.dash && !p.cooldown) {
+    p.dashDir = p.dir
     p.dash = 0.16
     p.cooldown = dashDelay
     p.vy = 0
@@ -113,54 +120,11 @@ export function tick(g, keys, emit = () => {}) {
     emit('jump', p.x, p.y)
   }
 
-  if (keys.fire && !p.shot) {
-    const x = p.x + p.dir * 0.71,
-      y = p.y + 1
-    p.combo++
-    if (pilot === 1) {
-      p.shot = 0.26
-      const targets = g.boss.active ? [g.boss] : g.enemies
-      for (const target of targets) {
-        const dx = (target.x - p.x) * p.dir
-        if (
-          target.hp &&
-          dx >= -0.65 &&
-          dx < (target === g.boss ? 3.15 : 2.63) &&
-          Math.abs(y - target.y) < 1.93
-        )
-          hit(g, target, p.combo % 3 === 0 ? 7 : 4, emit)
-      }
-      emit('slash', x, y, p.dir)
-    } else {
-      const fast = pilot === 2,
-        power = !fast && p.combo % 5 === 0
-      p.shot = fast ? 0.099 : 0.155
-      let slope = 0
-      if (fast) {
-        const nearest = (g.boss.active ? [g.boss] : g.enemies)
-          .filter((e) => e.hp && (e.x - x) * p.dir > 0 && Math.abs(e.x - x) < 12)
-          .sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0]
-        if (nearest) slope = (nearest.y - y) / Math.max(0.2, Math.abs(nearest.x - x))
-      }
-      p.aim = Math.atan(slope)
-      const speed = 22 / Math.hypot(1, slope)
-      g.bullets.push({
-        x,
-        y,
-        vx: p.dir * speed,
-        vy: speed * slope,
-        life: 0.72,
-        damage: power ? 4 : 1,
-        power,
-      })
-      emit('fire', x, y, p.dir)
-    }
-  }
+  attack(g, keys, step, emit)
   if (g.mode !== 'playing') return
-  if (!keys.fire && !p.shot && pilot === 1) p.combo = 0
   const ice = level === 3 && !g.boss.active
   p.vx = ice ? p.vx + clamp(axis * 6.3 - p.vx, -26 * step, 26 * step) : axis * 6.3
-  let vx = p.dash ? p.dir * 17 : p.vx
+  let vx = p.dash ? p.dashDir * 17 : p.vx
   if (!g.boss.active && !p.dash) {
     if (level === 0 && !p.ground) vx += 0.55
     if (level === 2) vx -= Math.max(0, Math.sin(g.time * 2.4)) * 1.1
@@ -295,7 +259,7 @@ export function tick(g, keys, emit = () => {}) {
         if (
           e.hp &&
           Math.abs(b.x - e.x) < (boss ? 1.32 : 0.82) &&
-          Math.abs(b.y - e.y) < (boss ? 1.17 : 0.67)
+          Math.abs(b.y - e.y) < (boss ? 1.17 : 0.67) + (b.power ? 0.31 : 0)
         ) {
           hit(g, e, b.damage || 1, emit)
           b.life = 0

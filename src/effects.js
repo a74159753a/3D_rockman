@@ -55,14 +55,40 @@ export function effects(scene) {
     burst = 0
   const lamp = new T.PointLight(0xffffff, 0, 3)
   scene.add(lamp)
-  function emit(type, x, y, dir = 1) {
+  function emit(type, x, y, dir = 1, detail = 0) {
     const blast = type === 'explode',
       jet = type === 'jet',
-      shot = type === 'fire'
+      shot = type === 'fire' || type === 'cannon' || type === 'pistol'
     const hot = blast || type === 'hit' || type === 'hurt'
-    const color = hot ? 0xff7221 : jet || shot || type === 'dash' ? 0x36dfff : 0xffc13c
-    const size = blast ? 3 : jet ? 0.72 : shot ? 1.1 : 0.83
+    const color =
+      type === 'slash'
+        ? 0x10ffd5
+        : type === 'pistol'
+          ? 0xff6231
+          : type === 'charged'
+            ? 0x58ffff
+            : hot
+              ? 0xff7221
+              : jet || shot || type === 'dash'
+                ? 0x36dfff
+                : 0xffc13c
+    const size =
+      type === 'cannon'
+        ? 2.5
+        : type === 'pistol'
+          ? 0.63
+          : type === 'slash' && detail === 5
+            ? 2.2
+            : blast
+              ? 3
+              : jet
+                ? 0.72
+                : shot
+                  ? 1.1
+                  : 0.83
     const flash = bursts[burst++ % bursts.length]
+    const angle = type === 'pistol' ? detail : 0
+    flash.material.rotation = angle * dir
     flash.visible = true
     flash.position.set(x, y, 0.52)
     flash.material.color.set(color)
@@ -82,8 +108,11 @@ export function effects(scene) {
       o.material.color.set(i % 3 ? color : 0xffefc6)
       o.userData = {
         life: 0.18 + Math.random() * (blast ? 0.46 : 0.15),
-        vx: jet ? -dir * speed : shot ? dir * speed : speed * Math.cos(a),
-        vy: Math.sin(a) * (jet || shot ? 1.2 : speed) + (type === 'jump' ? 2 : 0),
+        vx: jet ? -dir * speed : shot ? dir * speed * Math.cos(angle) : speed * Math.cos(a),
+        vy:
+          speed * Math.sin(angle) +
+          Math.sin(a) * (jet || shot ? 1.2 : speed) +
+          (type === 'jump' ? 2 : 0),
       }
     }
     if (blast || shot || type === 'hit' || type === 'jump') {

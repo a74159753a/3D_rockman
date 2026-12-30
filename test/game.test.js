@@ -26,7 +26,7 @@ test('jump, collect all shards and reach the gate with normal inputs', () => {
     const edge = g.platforms[g.checkpoint][1]
     tick(g, {
       right: !g.boss.active,
-      fire: true,
+      fire: frame % 100 < 98,
       jump: g.hero.ground && (g.boss.active ? g.boss.y - g.boss.h > 2.3 : g.hero.x > edge - 0.8),
     })
   }
@@ -89,8 +89,10 @@ test('eight distinct signals and then the guardian unlock the final mission', ()
 
 test('three different weapons, double jump, hover and parry', () => {
   const ray = start()
-  advance(ray, 80, { fire: true })
-  assert.ok(ray.bullets.some((b) => b.damage === 4))
+  advance(ray, 115, { fire: true })
+  assert.equal(ray.bullets.length, 0)
+  tick(ray, {})
+  assert.ok(ray.bullets.some((b) => b.power && b.damage === 12))
   const edge = start(1, 1)
   edge.bullets.push({ x: 4.5, y: 1, vx: -3, vy: 0, life: 1, hostile: true })
   tick(edge, { jump: true, fire: true })
@@ -103,7 +105,7 @@ test('three different weapons, double jump, hover and parry', () => {
   tick(kite, { jump: true })
   advance(kite, 68, { holdJump: true, fire: true })
   assert.equal(kite.hero.vy, 0)
-  assert.ok(kite.bullets.some((b) => !b.hostile && Math.abs(b.vy) > 0.01))
+  assert.ok(kite.bullets.some((b) => !b.hostile && b.vy === 0))
 })
 
 test('arena retry restores health but resets the final boss to phase one', () => {
@@ -138,7 +140,7 @@ for (const [level, s] of stages.entries()) {
             : Math.abs(dx) > distance || p.dir !== Math.sign(dx)
               ? Math.sign(dx)
               : 0
-          tick(g, { right: move === 1, left: move === -1, fire: true, jump })
+          tick(g, { right: move === 1, left: move === -1, fire: unit !== 0 || n % 100 < 98, jump })
         }
         assert.equal(g.mode, 'won')
         assert.ok(g.shards.every((s) => s.taken))
@@ -148,3 +150,64 @@ for (const [level, s] of stages.entries()) {
     )
   }
 }
+
+test('tapping never auto-charges and a held cannon fires one heavy shot on release', () => {
+  const g = start()
+  const fired = []
+  const log = (type) => {
+    if (['fire', 'charged', 'cannon'].includes(type)) fired.push(type)
+  }
+  for (let i = 0; i < 6; i++) {
+    tick(g, { fire: true }, log)
+    advance(g, 24)
+  }
+  assert.deepEqual(fired, Array(6).fill('fire'))
+  for (let i = 0; i < 220; i++) tick(g, { fire: true }, log)
+  assert.deepEqual(fired.slice(6), ['fire', 'charged'])
+  tick(g, {}, log)
+  tick(g, {}, log)
+  assert.deepEqual(fired.slice(8), ['cannon'])
+  assert.equal(g.hero.charge, 0)
+})
+test('saber contacts once per swing, ends with a heavy fifth cut and resets after a rest', () => {
+  const g = start(0, 1)
+  const hits = []
+  const enemy = g.enemies[0]
+  Object.assign(enemy, { hp: 100, kind: 1, x: 6, home: 6, h: 0, cooldown: 60 })
+  for (let i = 0; i < 204; i++) {
+    tick(g, { fire: true }, (type, x, y, dir, combo) => {
+      if (type === 'slash') hits.push(combo)
+    })
+  }
+  assert.deepEqual(hits, [1, 2, 3, 4, 5])
+  assert.equal(enemy.hp, 71)
+  advance(g, 42)
+  tick(g, { fire: true })
+  assert.equal(g.hero.combo, 1)
+})
+test('dual guns obey eight keyboard directions independently of targets', () => {
+  for (const x of [-1, 0, 1])
+    for (const y of [-1, 0, 1]) {
+      if (!x && !y) continue
+      const g = start(0, 2)
+      g.hero.y = 2
+      g.hero.ground = false
+      tick(g, { fire: true, up: y > 0, down: y < 0, left: x < 0, right: x > 0 })
+      const b = g.bullets[0]
+      const speed = 26 / Math.hypot(x, y)
+      assert.ok(Math.abs(b.vx - speed * x) < 0.001 && Math.abs(b.vy - speed * y) < 0.001)
+    }
+})
+test('drag aiming is continuous and a fired round never steers', () => {
+  const g = start(0, 2)
+  g.hero.y = 2
+  g.hero.ground = false
+  tick(g, { fire: true, aim: { x: -3, y: 2 } })
+  const b = g.bullets[0]
+  const { vx, vy } = b
+  assert.ok(vx < 0 && Math.abs(vy / vx + 2 / 3) < 0.001)
+  advance(g, 13, { fire: true, aim: { x: 0, y: 1 } })
+  assert.equal(b.vx, vx)
+  assert.equal(b.vy, vy)
+  assert.equal(g.hero.hand, -1)
+})

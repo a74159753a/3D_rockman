@@ -302,3 +302,77 @@ p {
     top: 5.6rem;
   }
 }
+.filming :is(header, #boss, #hint, #touch, #weapon) {
+  visibility: hidden;
+}
+#cinema {
+  position: fixed;
+  inset: 0;
+  background: linear-gradient(#040911 0 7%, transparent 7% 58%, #020711f5 90%);
+  z-index: 5;
+}
+#cinema nav {
+  position: absolute;
+  right: 3vw;
+  top: 1.2vh;
+  display: flex;
+  gap: 1vw;
+}
+#cinema button,
+#narrate {
+  background: #102032e6;
+  border: 1px solid #74969c8c;
+  padding: 0.35em 0.96em;
+  font-size: clamp(12px, 1vw, 17px);
+}
+#cinema button:hover,
+#narrate:hover {
+  background: #185673;
+}
+#cinema > div {
+  position: absolute;
+  bottom: 5%;
+  width: min(83%, 950px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: #081524db;
+  padding: 1em 1.5em;
+}
+#cinema b {
+  color: #79f6ff;
+  letter-spacing: 0.1em;
+}
+#cinema p {
+  color: white;
+  line-height: 1.58;
+  font-size: clamp(14px, 1.37vw, 23px);
+  margin: 0.32em 0 0;
+}
+#cinema i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  width: 100%;
+  background: #65dedc;
+  transform-origin: left;
+}
+#weapon {
+  position: absolute;
+  left: 3rem;
+  top: 7.7rem;
+  background: #09141ed9;
+  padding: 0.38em 0.8em;
+  color: #72ffe9;
+  letter-spacing: 0.07em;
+}
+.panel {
+  max-height: 97dvh;
+  overflow: auto;
+  touch-action: pan-y;
+}
+@media (max-width: 680px) {
+  #units strong em {
+    display: block;
+  }
+}

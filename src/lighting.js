@@ -95,6 +95,18 @@ export function alloy(roughness, metalness, scale) {
       g.lineWidth = 0.2 + rand() * 0.62
       g.stroke()
     }
+    // Long machining marks and uneven deposits along the panel seams.
+    for (let i = 0; i < 1800; i++) {
+      g.globalAlpha = 0.04 + rand() * 0.15
+      g.fillStyle = rand() < 0.43 ? '#272019' : '#fff'
+      g.fillRect(rand() * 512, rand() * 512, rand() * 145, 0.3 + rand())
+    }
+    for (let i = 0; i < 370; i++) {
+      g.globalAlpha = rand() * 0.39
+      g.fillStyle = rand() < 0.7 ? '#3c322b' : '#fff'
+      const y = rand() ** 4 * 144
+      g.fillRect(rand() * 512, rand() < 0.5 ? y : 512 - y, rand() * 16, rand() * 4)
+    }
     grain = new T.CanvasTexture(c)
     grain.wrapS = grain.wrapT = T.RepeatWrapping
   }
