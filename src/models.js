@@ -1,15 +1,16 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { randomSequence } from './sky.js'
+import { flare } from './effects.js'
+import { alloy } from './lighting.js'
 
 const cube = new T.BoxGeometry(),
   ball = new T.SphereGeometry(0.5, 16, 12)
 const materials = new Map()
-const ink = 0x142038,
-  steel = 0x415778,
+const ink = 0x131a22,
+  steel = 0x59626c,
   white = 0xfff8e6,
-  amber = 0xff9227,
-  red = 0xf32e42,
+  amber = 0xab6120,
+  joint = 0x3e4850,
   glow = 0x5effff
 
 export function group(parent, x = 0, y = 0, z = 0) {
@@ -41,7 +42,7 @@ function cable(p, c, pts, r) {
 }
 
 // Bake static decorations into two draw calls, keeping animated joints separate.
-export function bake(p) {
+export function bake(p, finish) {
   p.updateWorldMatrix(true, true)
   const inverse = p.matrixWorld.clone().invert()
   for (const lit of [false, true]) {
@@ -59,8 +60,12 @@ export function bake(p) {
     })
     if (!parts.length) continue
     nodes.forEach((o) => o.removeFromParent())
-    const Mat = lit ? T.MeshBasicMaterial : T.MeshLambertMaterial
-    p.add(new T.Mesh(mergeGeometries(parts), new Mat({ vertexColors: true })))
+    const material = lit
+      ? new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false })
+      : finish || new T.MeshLambertMaterial({ vertexColors: true })
+    const mesh = new T.Mesh(mergeGeometries(parts), material)
+    mesh.castShadow = mesh.receiveShadow = !!finish && !lit
+    p.add(mesh)
   }
 }
 
@@ -70,39 +75,66 @@ export function platform(scene, [a, b, y], index) {
   const count = Math.round(w / 2)
   box(p, ink, 0, -0.78, 0, w, 1.26, 2.55)
   box(p, steel, 0, -0.13, 0, w + 0.04, 0.22, 2.85)
-  box(p, 0x08142d, 0, -0.31, 1.32, w, 0.23, 0.23)
-  box(p, glow, 0, -0.29, 1.45, w - 0.08, 0.063, 0.06, true)
+  box(p, 0x212732, 0, -0.31, 1.32, w, 0.23, 0.23)
+  box(p, glow, 0, -0.29, 1.45, w - 0.08, 0.022, 0.06, true)
   for (let i = 0; i < count; i++) {
     const span = w / count,
       x = -w / 2 + span * (i + 0.5)
-    box(p, 0x7897b7, x, -0.041, 0, span - 0.04, 0.083, 2.76)
-    box(p, white, x, -0.002, 1.03, span - 0.16, 0.01, 0.064)
-    box(p, 0x455776, x, 0, -0.91, span - 0.12, 0.012, 0.18)
+    box(p, 0x4c5d6a, x, -0.041, 0, span - 0.04, 0.083, 2.76)
+    box(p, white, x, -0.002, 1.03, span - 0.16, 0.01, 0.035)
+    box(p, 0x2c363f, x, 0, -0.91, span - 0.12, 0.012, 0.18)
     for (const sign of [-1, 1]) {
       const bolt = x + sign * (span / 2 - 0.125)
       box(p, 0x364e70, bolt, 0.002, 0.75, 0.09, 0.012, 0.09)
       box(p, 0x8b9ab4, bolt, -0.556, 1.352, 0.068, 0.065, 0.015)
     }
     box(p, 0xffb744, x, -1.32, 1.35, 0.48, 0.063, 0.07, true)
-    box(p, 0x324361, x, -0.89, 1.29, span - 0.08, 0.82, 0.1)
+    for (const side of [-1, 1]) {
+      const edge = x + side * (span / 2 - 0.054)
+      box(p, steel, edge, -0.901, 1.44, 0.072, 0.89, 0.075)
+      for (let j = 0; j < 3; j++) box(p, ink, edge, -0.58 - j * 0.313, 1.49, 0.044, 0.044, 0.024)
+      box(p, ink, x + side * span * 0.29, -1.43, 1.445, 0.103, 0.345, 0.122)
+    }
+    for (let j = 0; j < 5; j++) {
+      box(p, 0x343a42, x, -0.003, -0.79 + j * 0.049, span - 0.24, 0.015, 0.016)
+    }
+    box(p, 0x65717b, x, -0.89, 1.29, span - 0.08, 0.82, 0.1)
     box(p, ink, x, -0.89, 1.36, span - 0.29, 0.52, 0.1)
     for (let u = -3; u <= 3; u++)
       box(p, steel, x + u * 0.17, -0.88, 1.43, 0.07, 0.37, 0.08).rotation.z = -0.32
     box(p, ink, x, -1.48, 0, span - 0.16, 0.25, 2.8)
-    box(p, 0x273352, x, -1.67, 0, span - 0.35, 0.15, 2.45)
+    box(p, 0x23272d, x, -1.67, 0, span - 0.35, 0.15, 2.45)
   }
+  // Reinforced deck seam, conduit runs and rear maintenance railing.
+  for (let j = 0; j < 3; j++) {
+    const pipe = cyl(p, j === 1 ? 0xa26532 : steel, 0, -1.64 - j * 0.105, 1.31, 0.048, w - 0.14)
+    pipe.rotation.z = Math.PI / 2
+  }
+  for (let i = 0; i < count; i++) {
+    const x = ((i + 0.5) * w) / count - w / 2
+    box(p, steel, x, -1.708, 1.358, 0.084, 0.38, 0.132)
+    box(p, ink, x, -2.81, 0.29, 0.14, 3.26, 0.15).rotation.z = 0.62
+    box(p, steel, x, -2.81, 0.29, 0.088, 3.26, 0.114).rotation.z = -0.62
+    box(p, ink, x, -3.3, 0.46, 0.173, 3.64, 0.19)
+    if (i % 2 === 0 || i === count - 1) {
+      box(p, steel, x, 0.248, -1.24, 0.052, 0.5, 0.054)
+      box(p, 0xffb474, x, 0.495, -1.24, 0.057, 0.061, 0.062, true)
+    }
+  }
+  box(p, steel, 0, 0.384, -1.24, w, 0.036, 0.043)
+  box(p, steel, 0, 0.196, -1.24, w, 0.022, 0.028)
   for (const side of [-1, 1]) {
     const x = side * (w / 2 - 0.45)
     box(p, amber, x, -0.71, 1.4, 0.83, 1.26, 0.24)
-    box(p, 0xffba38, x, -0.12, 0, 0.83, 0.24, 2.94)
+    box(p, 0xd1892d, x, -0.12, 0, 0.83, 0.24, 2.94)
     box(p, ink, x, -0.78, 1.54, 0.58, 0.8, 0.09)
     for (let j = -1; j <= 1; j++)
-      box(p, 0xffb329, x, -0.78 + j * 0.23, 1.6, 0.55, 0.105, 0.04).rotation.z = 0.42
+      box(p, 0xe89f32, x, -0.78 + j * 0.23, 1.6, 0.55, 0.105, 0.04).rotation.z = 0.42
     box(p, white, x, -0.25, 1.54, 0.55, 0.089, 0.06, true)
     box(p, steel, x, -1.39, 1.37, 0.95, 0.16, 0.44)
     box(p, ink, x, -1.92, 0, 1, 0.85, 1.85)
     cyl(p, steel, x, -2.28, 0, 0.46, 0.33, 1.38)
-    cyl(p, glow, x, -2.48, 0, 0.42, 0.12, 1, 10, true)
+    cyl(p, glow, x, -2.48, 0, 0.42, 0.026, 1, 10, true)
   }
   for (let j = 0; j < 2; j++)
     cable(
@@ -113,7 +145,7 @@ export function platform(scene, [a, b, y], index) {
         [0, -2.45 - j * 0.63, 1],
         [w * 0.4, -1, 0.9],
       ],
-      0.044 + j * 0.022,
+      0.027 + j * 0.011,
     )
   if (index % 2 === 0) {
     const x = w / 2 - 1.46
@@ -124,108 +156,81 @@ export function platform(scene, [a, b, y], index) {
         box(p, 0xffdb48, x + u, 1.28 + v * 0.117, -1.1, 0.115, 0.36, 0.06, true).rotation.z = v * 0.73
     box(p, amber, x, 0.14, -1.21, 0.22, 0.32, 0.24)
   }
-  bake(p)
+  bake(p, alloy(0.91, 0.55, 0.024))
+  for (const side of [-1, 1]) {
+    const light = flare(p, side * (w / 2 - 0.45), -0.25, 1.6, 1.41, 0xffdeac, 0.82)
+    light.scale.y = 0.52
+  }
 }
 
 export function windFarm(scene) {
-  const rand = randomSequence(391),
-    rotors = []
-  for (let i = -1; i <= 8; i++) {
-    const x = i * 16 - 2,
-      z = -14 - rand() * 10,
-      y = -0.5 - rand() * 4
-    const island = group(scene, x, y, z)
-    for (let j = 0; j < 19; j++) {
-      const a = rand() * 11 - 5,
-        h = rand() * 6 + 4
-      const top = rand() * 0.95 - Math.abs(a) * 0.38
-      cyl(island, j % 2 ? 0x53497a : 0x725585, a, top - h / 2, rand() * 3, 0.52, h, 2.35, 5)
-      cyl(island, 0x645d85, a, top, 1, 1.25, 0.32, 0.84, 7)
+  const rotors = []
+  for (let i = -1; i < 11; i++) {
+    const x = i * 13 - 5.3,
+      z = i % 2 ? -39 : -23
+    const h = i % 2 ? 2.25 : 4.9
+    const tower = group(scene, x, h, z)
+    cyl(tower, 0x566068, 0, -11, 0, 0.382, 22, 0.34, 20)
+    cyl(tower, 0x953522, 0, -1.04, 0, 0.15, 0.245)
+    box(tower, 0x6c7274, 0, 0.035, -0.34, 0.47, 0.42, 1.33)
+    box(tower, 0xe35632, 0, 0.29, -0.74, 0.091, 0.105, 0.091, true)
+    for (let j = 0; j < 6; j++) box(tower, ink, 0, 0.038, -0.48 + j * 0.074, 0.499, 0.22, 0.025)
+    bake(tower)
+    const head = group(scene, x, h, z + 0.42)
+    head.rotation.y = i % 2 ? 0.33 : -0.55
+    const rotor = group(head)
+    rotors.push(rotor)
+    for (let j = 0; j < 3; j++) {
+      const arm = group(rotor)
+      arm.rotation.z = (j * Math.PI * 2) / 3
+      cyl(arm, 0x767878, 0, 0.49, 0, 0.084, 1, 1.3)
+      cyl(arm, 0x68727c, -0.086, 3.02, 0, 0.23, 4.84, 0.08, 6).rotation.z = 0.043
+      cyl(arm, 0xb55037, -0.169, 4.92, 0, 0.054, 0.33, 0.67, 6)
     }
-    for (let j = 0; j < 25; j++) {
-      const a = rand() * 9 - 4.5,
-        h = rand() * 2 + 1
-      cyl(island, 0x3d456b, a, h / 2 - Math.abs(a) * 0.38, 2.4, 0.45, h, 0, 5)
-    }
-    for (const [offset, h] of [
-      [0, 10],
-      [-3.6, 6.9],
-      [3.2, 5.6],
-    ]) {
-      const tower = group(island, offset, -1, 0)
-      cyl(tower, 0xe7dcde, 0, h / 2, 0, 0.36, h, 0.38)
-      cyl(tower, 0xba5865, 0, h - 0.8, 0, 0.17, 0.26)
-      orb(tower, white, 0, h, 0, 0.7, 0.64, 1.6)
-      const head = group(scene, x + offset, y + h - 1, z + 0.78)
-      head.rotation.y = -0.38
-      const rotor = group(head)
-      rotors.push(rotor)
-      rotor.rotation.z = rand() * 5
-      for (let j = 0; j < 3; j++) {
-        const arm = group(rotor)
-        arm.rotation.z = (j * Math.PI * 2) / 3
-        const blade = cyl(arm, 0xffecdf, 0, h * 0.226, 0, 0.195, h * 0.39, 0.055, 4)
-        blade.rotation.z = 0.072
-        cyl(arm, 0xe97378, -0.098, h * 0.362, 0, 0.073, 0.22, 0.86, 4)
-        cyl(arm, white, 0, 0.22, 0, 0.077, 0.52)
-      }
-      orb(rotor, 0xd04a5a, 0, 0, 0.17, 0.51, 0.51, 0.51)
-      bake(rotor)
-    }
-    bake(island)
+    orb(rotor, 0x798187, 0, 0, 0.09, 0.6, 0.6, 0.83)
+    bake(rotor)
   }
-  const span = group(scene, 0, -2.75, -6)
-  for (let x = -18; x < 130; x += 12) {
-    box(span, 0x53497a, x, -3, -8, 0.78, 10, 1.04)
-    for (const dir of [-1, 1]) {
-      const z = -8 + dir * 0.75
-      box(span, 0x46466b, x, -2, z, 0.2, 9, 0.2)
-      box(span, 0xff5243, x, 2.54, z, 0.18, 0.16, 0.18, true)
-      cable(
-        span,
-        0x393655,
-        [
-          [x, 2.5, z],
-          [x + 6, 0.25, z],
-          [x + 12, 2.5, z],
-        ],
-        0.042,
-      )
-      for (let k = 1; k < 12; k++) {
-        const h = 0.25 + Math.pow((k - 6) / 6, 2) * 2.25 + 1.85
-        box(span, 0x534369, x + k, h / 2 - 1.85, z, 0.037, h, 0.037)
-      }
-    }
-    box(span, 0x403b69, x + 6, -2.1, -8, 12, 0.56, 1.95)
-    for (let j = 0; j < 6; j++) box(span, 0xffbd7e, x + j * 2, -2.03, -7, 0.97, 0.065, 0.05, true)
-  }
-  bake(span)
   return rotors
 }
 
 export function drone(scene) {
   const root = group(scene)
-  orb(root, ink, 0, 0, 0, 1.16, 0.97, 0.94)
-  orb(root, red, 0, 0.177, 0, 1.21, 0.74, 1.03)
-  orb(root, ink, 0, 0.014, 0.254, 1.05, 0.55, 0.8)
-  orb(root, 0xff4929, 0, 0, 0.594, 0.485, 0.35, 0.21, true)
-  orb(root, 0xfff9ab, 0, 0, 0.689, 0.26, 0.22, 0.05, true)
-  for (const s of [-1, 1]) {
-    const wing = group(root, s * 0.626, 0.015, 0)
-    wing.rotation.z = -s * 0.29
-    box(wing, ink, 0, 0, 0, 0.32, 0.61, 0.44)
-    box(wing, red, 0, 0.136, 0, 0.35, 0.52, 0.48)
-    box(wing, amber, 0, -0.222, 0.022, 0.329, 0.11, 0.48, true)
-    box(wing, ink, 0, 0.437, 0, 0.066, 0.248, 0.125)
-    orb(wing, 0xffbd49, 0, -0.396, 0, 0.16, 0.329, 0.16, true)
-    box(wing, white, 0, 0.15, 0.245, 0.211, 0.052, 0.03)
+  // A gimballed targeting lens between paired ducted fans.
+  box(root, ink, 0, 0, 0, 0.94, 0.39, 0.62)
+  box(root, steel, 0, 0.145, 0, 0.67, 0.21, 0.68)
+  box(root, 0x97351e, 0, 0.258, -0.016, 0.51, 0.063, 0.49)
+  box(root, 0x373d42, 0, -0.142, 0, 0.52, 0.23, 0.67)
+  for (const [z, r, c] of [
+    [0.32, 0.248, ink],
+    [0.381, 0.212, steel],
+    [0.417, 0.187, ink],
+    [0.449, 0.155, 0x881904],
+  ]) {
+    cyl(root, c, 0, 0, z, r, 0.095, 1, 24).rotation.x = Math.PI / 2
   }
-  bake(root)
-  root.userData.eye = orb(root, 0xfff9ab, 0, 0, 0.705, 0.45, 0.39, 0.14, true)
+  orb(root, 0xff4913, 0, 0, 0.509, 0.205, 0.205, 0.075, true)
+  orb(root, 0xffedba, 0, 0, 0.54, 0.104, 0.104, 0.031, true)
+  for (const s of [-1, 1]) {
+    const duct = group(root, s * 0.65, 0.045, 0)
+    duct.rotation.z = s * 0.14
+    cyl(duct, ink, 0, 0, 0, 0.304, 0.21, 1, 20)
+    cyl(duct, 0xb23b17, 0, 0.075, 0, 0.309, 0.062, 1, 20)
+    cyl(duct, steel, 0, 0.078, 0, 0.251, 0.066, 1, 20)
+    cyl(duct, ink, 0, 0.117, 0, 0.212, 0.05, 1, 20)
+    cyl(duct, steel, 0, -0.138, 0, 0.199, 0.082, 1.25, 16)
+    cyl(duct, 0xff8934, 0, -0.191, 0, 0.173, 0.024, 1, 16, true)
+    for (let j = 0; j < 6; j++)
+      box(duct, joint, 0, 0.15, 0, 0.424, 0.018, 0.024).rotation.y = (j * Math.PI) / 6
+    box(root, steel, s * 0.391, -0.178, 0, 0.076, 0.37, 0.26).rotation.z = s * -0.31
+    box(root, ink, s * 0.301, 0.377, -0.21, 0.022, 0.434, 0.026)
+    box(root, 0xff4e18, s * 0.301, 0.593, -0.21, 0.026, 0.038, 0.029, true)
+    box(root, 0xff5627, s * 0.357, 0.072, 0.322, 0.121, 0.028, 0.033, true)
+  }
+  bake(root, alloy(0.62, 0.69, 0.001))
+  root.userData.eye = orb(root, 0xfffaca, 0, 0, 0.569, 0.28, 0.28, 0.06, true)
   root.userData.armor = root.children.find((o) => o.material?.emissive)
   return root
 }
-
 export function shard(scene) {
   const obj = group(scene)
   const ring = mesh(obj, new T.TorusGeometry(0.205, 0.068, 5, 4), 0xffac08, 0, 0, 0, 1, 1.37, 1)
@@ -249,7 +254,10 @@ export function gate(scene, x, h) {
 }
 export function projectile(scene, hostile) {
   const obj = group(scene)
-  orb(obj, hostile ? 0xff1932 : 0x09ecec, 0, 0, 0, hostile ? 0.4 : 0.72, 0.32, 0.3, true)
-  orb(obj, 0xfffbd3, 0, 0, 0.088, hostile ? 0.25 : 0.53, 0.178, 0.195, true)
+  const color = hostile ? 0xff4112 : 0x26dfff
+  flare(obj, 0, 0, 0.02, 1.14, color)
+  flare(obj, -0.28, 0, 0, 1.55, color).scale.y = 0.27
+  orb(obj, color, 0, 0, 0, hostile ? 0.27 : 0.59, 0.179, 0.164, true)
+  orb(obj, 0xfffbd3, 0, 0, 0.088, hostile ? 0.25 : 0.53, 0.1, 0.11, true)
   return obj
 }

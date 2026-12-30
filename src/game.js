@@ -79,7 +79,7 @@ export function tick(g, keys, emit = () => {}) {
   if (keys.fire && !p.shot) {
     p.shot = 0.155
     g.bullets.push({ x: p.x + p.dir * 0.8, y: p.y + 1, vx: p.dir * 22, vy: 0, life: 0.72 })
-    emit('fire', p.x + p.dir * 0.95, p.y + 1)
+    emit('fire', p.x + p.dir * 0.88, p.y + 1, p.dir)
   }
   const vx = p.dash ? p.dir * 17 : axis * 6.3
   const prevX = p.x

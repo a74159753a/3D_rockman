@@ -19,8 +19,8 @@ const sounds = {
   explode: [125, 29, 0.34],
   won: [523, 1046, 0.5],
 }
-function effect(type, x, y) {
-  view.effect(type, x, y)
+function effect(type, x, y, dir) {
+  view.effect(type, x, y, dir)
   if (!audio || muted) return
   const [from, to, duration] = sounds[type]
   const osc = audio.createOscillator(),

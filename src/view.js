@@ -1,21 +1,17 @@
 import * as T from 'three'
 import { pilot } from './pilot.js'
 import { platforms, clamp, goal } from './game.js'
+import { lighting } from './lighting.js'
 import { sky } from './sky.js'
-import { box, platform, windFarm, drone, shard, projectile, gate } from './models.js'
+import { effects, flare } from './effects.js'
+import { platform, windFarm, drone, shard, projectile, gate } from './models.js'
 
 export function makeView(canvas, game) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false })
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(32, 1, 0.1, 100)
-  scene.fog = new T.Fog(0xffb6ba, 21, 49)
-  scene.add(new T.HemisphereLight(0xfff7fc, 0xb1a6ff, 1.72))
-  const sun = new T.DirectionalLight(0xffecd3, 2.24)
-  sun.position.set(6, 9, 5)
-  scene.add(sun)
-  const rim = new T.DirectionalLight(0xff9670, 2.9)
-  rim.position.set(3, 6, -5)
-  scene.add(rim)
+  const track = lighting(scene, renderer)
+  const fit = sky(scene, camera)
   const rotors = windFarm(scene)
   platforms.forEach((data, i) => platform(scene, data, i))
   gate(scene, goal, platforms.at(-1)[2])
@@ -27,36 +23,24 @@ export function makeView(canvas, game) {
     new T.MeshBasicMaterial({
       color: 0x0c1433,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.26,
     }),
   )
   shadow.rotation.x = -Math.PI / 2
-  shadow.scale.set(0.57, 0.32, 1)
+  shadow.scale.set(0.54, 0.27, 1)
   scene.add(shadow)
   const shots = []
-  const fragments = Array.from({ length: 80 }, () => {
-    const part = box(scene, 0xffffff, 0, 0, 0, 1, 1, 1, true)
-    part.material = part.material.clone()
-    part.visible = false
-    return part
-  })
-  let n = 0,
-    shake = 0
-  function effect(type, x, y) {
-    const damage = type === 'hurt' || type === 'explode'
-    if (damage) shake = 0.15
-    const color = damage ? 0xff5723 : type === 'collect' ? 0xffcf34 : 0x27ffff
-    for (let j = 0; j < (damage ? 22 : type === 'fire' ? 3 : 10); j++) {
-      const part = fragments[n++ % fragments.length]
-      part.position.set(x, y, Math.random() * 0.5)
-      part.visible = true
-      part.material.color.set(j % 3 ? color : 0xfffbe5)
-      part.userData = {
-        life: Math.random() * 0.25 + 0.13,
-        vx: (Math.random() - 0.5) * 9,
-        vy: Math.random() * 7 - 2,
-      }
-    }
+  const fx = effects(scene)
+  let previousGame
+  let shake = 0
+  function effect(type, x, y, dir) {
+    if (type === 'explode' || type === 'hurt') shake = 0.105
+    fx.emit(type, x, y, dir)
+  }
+  for (const o of gems) flare(o, 0, 0, 0.02, 1.16, 0xffae16, 0.66)
+  for (const o of enemies) {
+    flare(o, 0, 0, 0.59, 0.85, 0xff3a09, 0.92)
+    for (const s of [-1, 1]) flare(o, s * 0.65, -0.176, 0.03, 0.36, 0xff7024, 0.9)
   }
   const dust = new T.BufferGeometry()
   const points = []
@@ -77,14 +61,13 @@ export function makeView(canvas, game) {
   let width, height, cx, cy
   function resize() {
     camera.aspect = innerWidth / innerHeight
-    height = Math.max(9.6, Math.min(19, 20 / camera.aspect))
+    height = Math.max(8.6, Math.min(19, 17.6 / camera.aspect))
     width = height * camera.aspect
     camera.fov = (2 * Math.atan(height / 40) * 180) / Math.PI
     camera.updateProjectionMatrix()
-    renderer.setPixelRatio(Math.min(1.75, devicePixelRatio))
+    renderer.setPixelRatio(Math.min(1.5, devicePixelRatio, 1920 / innerWidth))
     renderer.setSize(innerWidth, innerHeight, false)
-    scene.background?.dispose()
-    scene.background = sky(camera.aspect)
+    fit()
     cx = undefined
   }
   resize()
@@ -103,11 +86,12 @@ export function makeView(canvas, game) {
     camera.position.set(cx + shake * Math.sin(t * 145), cy + 3 + shake * Math.cos(t * 164), 19.77)
     camera.rotation.x = -0.151
     motes.position.set(Math.sin(t * 0.6) * 1.3, Math.sin(t) * 0.47, 0)
+    track(p.x)
     hero(p, t, run)
     const floor = platforms.find(([a, b, h]) => a <= p.x && b >= p.x && p.y >= h)
     shadow.visible = !!floor
     if (floor) shadow.position.set(p.x, floor[2] + 0.012, 0)
-    if (p.dash && dt) effect('fire', p.x - p.dir * 0.6, p.y + 0.66)
+    if (p.dash && dt) effect('jet', p.x - p.dir * 0.55, p.y + 0.35, p.dir)
     rotors.forEach((r, i) => (r.rotation.z = i * 1.6 + t * (0.39 + (i % 3) * 0.07)))
     gems.forEach((obj, i) => {
       const s = g.shards[i]
@@ -128,20 +112,16 @@ export function makeView(canvas, game) {
     g.bullets.forEach((b, i) => {
       shots[i] ??= [projectile(scene, false), projectile(scene, true)]
       const obj = shots[i][Number(!!b.hostile)]
+      obj.rotation.z = Math.atan2(b.vy, b.vx)
       obj.position.set(b.x, b.y, 0.32)
       obj.visible = true
     })
-    for (const obj of fragments) {
-      if (!obj.visible) continue
-      const a = obj.userData
-      a.life -= dt
-      a.vy -= 12 * dt
-      obj.position.x += a.vx * dt
-      obj.position.y += a.vy * dt
-      obj.rotation.z += dt * 6
-      obj.scale.setScalar(a.life * 0.43)
-      obj.visible = a.life > 0
+    if (previousGame !== g) {
+      previousGame = g
+      fx.reset()
+      shake = 0
     }
+    fx.update(dt)
     renderer.render(scene, camera)
   }
   return { draw, effect }

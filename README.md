@@ -4,6 +4,10 @@
 
 以 Three.js 與 Vite 製作的 2.5D 橫向動作射擊原型。角色和敵機在 XY 平面上移動，透視相機從側面追蹤角色。第一關「雲海風電場」包含 11 座平台、7 架巡邏敵機、18 枚能量晶片。
 
+![雲海風電場實機畫面](docs/wind-farm.png)
+
+[查看空中射擊畫面](docs/combat.png)
+
 ## 直接試玩
 
 [下載遊戲 ZIP](https://github.com/a74159753a/3D_rockman/raw/refs/heads/main/downloads/SkyRelay-Blue.zip)，解壓縮後用 Chrome 或 Edge 開啟 `SkyRelay-Blue.html`。此單檔版使用系統字型，無須安裝 Node.js。
@@ -32,11 +36,13 @@ npm run dev
 ## 開發
 
 - `src/game.js` 定義關卡資料與每秒 120 步的模擬邏輯。`platforms` 各列依序為左端、右端、頂面高度。調整平台數量時，同步檢查 `createGame` 中的晶片和敵機索引、終點 `goal` 與出生位置。
-- `src/pilot.js` 建立藍甲戰士的頭盔、臉部、手臂砲和戰靴，控制待機、跑跳、衝刺和射擊姿勢。頭像使用同一模型渲染，檔案為 `public/pilot.png`。
+- `src/pilot.js` 建立藍甲戰士的頭盔、面罩、手臂砲和戰靴，控制待機、跑跳、衝刺和射擊姿勢。頭像使用同一模型渲染，檔案為 `public/pilot.png`。
 - `src/models.js` 建立敵機、風場、平台等 3D 物件及關節動作。
-- `src/sky.js` 用 Canvas 產生遠景貼圖。`src/view.js` 管理相機、光照、3D 場景和粒子。
+- `src/sky.js` 載入生成的高山雲海遠景 `public/alpine.jpg`。`src/view.js` 管理相機和 3D 場景。
+- `src/lighting.js` 控制環境反射、太陽投影與金屬表面。`src/effects.js` 處理火花、煙霧和瞬間照明。
 - `src/main.js` 處理鍵盤與多點觸控、音效、遊戲迴圈及介面狀態。`index.html` 和 `src/style.css` 負責介面結構與樣式。
 - `npm test` 執行 Node.js 遊戲邏輯測試，包含從起點收齊晶片並抵達終點的模擬。
 - `npm run build` 輸出靜態網站到 `dist/`，可用 `npm run preview` 在本機檢查。
+- `npm run offline` 產生可離線開啟的 `dist/SkyRelay-Blue.html` 並更新試玩 ZIP，需要安裝 `zip` 指令。
 
-目前是一關的玩法原型，重開網頁會重置進度。模型和遠景由程式產生，字型使用 Fontsource 的 Rajdhani 與 Noto Sans TC。
+目前是一關的玩法原型，重開網頁會重置進度。近景模型由程式建立，遠景為靜態影像，字型使用 Fontsource 的 Rajdhani 與 Noto Sans TC。

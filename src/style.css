@@ -7,7 +7,7 @@
     'Noto Sans TC',
     sans-serif;
   color: white;
-  --dark: #0d1733ed;
+  --dark: #09141ed9;
   --line: 1px solid #c5edff6b;
 }
 * {
@@ -17,7 +17,7 @@
 }
 body {
   margin: 0;
-  background: #282757;
+  background: #182e3e;
   overflow: hidden;
 }
 canvas,
@@ -74,8 +74,8 @@ header {
 .health i {
   width: 1.35rem;
   height: 1rem;
-  background: linear-gradient(#adffff 6%, #27f4e0 20%, #03bdbd);
-  box-shadow: 0 0 7px #21ffff69;
+  background: linear-gradient(#adffff 6%, #65e2ef 20%, #0ca0b8);
+  box-shadow: 0 0 7px #21ffff33;
 }
 .health .empty {
   background: #384767;
@@ -108,7 +108,7 @@ header {
   text-align: center;
   font-size: 1.23rem;
   letter-spacing: 0.18em;
-  text-shadow: 0 2px 6px #28185d;
+  text-shadow: 0 2px 6px #071a29;
   white-space: nowrap;
 }
 small {
@@ -140,7 +140,7 @@ button,
 #hint {
   border: var(--line);
   background: var(--dark);
-  border-radius: 0.65rem;
+  border-radius: 0.28rem;
   box-shadow: 0 3px 8px #1b0b4330;
 }
 .score {
@@ -191,7 +191,7 @@ button:active,
   padding: 0.76rem 1.24rem;
   white-space: nowrap;
   gap: 1.45rem;
-  background: #0c1635e5;
+  background: #09141ed9;
   transition: opacity 0.4s;
   font-size: 0.9rem;
 }
@@ -199,15 +199,15 @@ kbd {
   font:
     700 1rem Rajdhani,
     sans-serif;
-  background: #e7eeff;
+  background: #e2ebef;
   color: #162242;
-  border-radius: 0.24rem;
-  box-shadow: 0 2px #8199b6;
+  border-radius: 0.15rem;
+  box-shadow: 0 2px #637180;
   min-width: 1.56rem;
   text-align: center;
   line-height: 1.5rem;
   padding: 0 0.35rem;
-  margin-right: 0.24rem;
+  margin-right: 0.15rem;
 }
 kbd:last-of-type {
   margin-right: 0.54rem;
@@ -259,7 +259,7 @@ p {
   margin: 0.4rem 0 1.3rem;
 }
 .panel button {
-  padding: 0.65rem;
+  padding: 0.28rem;
   width: 100%;
   margin-top: 0.5rem;
 }
