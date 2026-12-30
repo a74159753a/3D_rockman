@@ -50,7 +50,7 @@ function finish(p) {
   bake(p, paint)
 }
 
-function helmet(torso) {
+function helmet(torso, kind) {
   const h = group(torso, 0.042, 0.786)
   ball(h, navy, -0.018, 0, 0, 0.162, 0.182, 0.154)
   ball(h, blue, -0.027, 0.043, 0, 0.17, 0.168, 0.164)
@@ -96,6 +96,21 @@ function helmet(torso) {
   panel(h, navy, 0.156, 0.104, 0, 0.05, 0.099, 0.07, 0.43)
   panel(h, red, 0.179, 0.112, 0, 0.017, 0.075, 0.044, 0.43, true)
   for (let j = 0; j < 3; j++) panel(h, navy, 0.173, -0.102 - j * 0.013, 0, 0.014, 0.007, 0.077)
+  if (kind === 1) {
+    for (const s of [-1, 1]) {
+      panel(h, sky, -0.103, 0.143, s * 0.134, 0.066, 0.294, 0.034, 0.76)
+      panel(h, blue, -0.082, 0.104, s * 0.145, 0.099, 0.223, 0.041, 0.76)
+    }
+    panel(h, silver, 0.139, -0.079, 0, 0.061, 0.108, 0.181, -0.36)
+  }
+  if (kind === 2) {
+    panel(h, blue, 0.091, 0.085, 0, 0.25, 0.057, 0.32, -0.06)
+    panel(h, navy, 0.185, 0.002, 0, 0.065, 0.096, 0.271)
+    for (const s of [-1, 1]) {
+      panel(h, ice, 0.219, 0.011, s * 0.073, 0.009, 0.04, 0.085, 0, true)
+      panel(h, sky, -0.145, 0.096, s * 0.11, 0.025, 0.32, 0.028, 0.16)
+    }
+  }
   finish(h)
   return h
 }
@@ -144,7 +159,7 @@ function leg(root, side) {
   return { hip, knee, foot, side }
 }
 
-function arm(torso, side) {
+function arm(torso, side, kind) {
   const shoulder = group(torso, 0, 0.466, side * 0.246)
   ball(shoulder, navy, 0, 0, 0, 0.118, 0.117, 0.116)
   shell(shoulder, blue, [
@@ -164,7 +179,7 @@ function arm(torso, side) {
   ball(shoulder, joint, 0, -0.334, 0, 0.081, 0.084, 0.09)
   finish(shoulder)
   const elbow = group(shoulder, 0, -0.334)
-  if (side === 1) {
+  if (side === 1 && kind === 0) {
     shell(elbow, blue, [
       [-0.49, 0.115],
       [-0.425, 0.156],
@@ -202,11 +217,23 @@ function arm(torso, side) {
       panel(elbow, joint, 0.065, -0.349, i * 0.049, 0.075, 0.105, 0.042, 0.13)
     panel(elbow, sky, 0.068, -0.331, 0.06, 0.083, 0.058, 0.056)
   }
+  if (kind === 1 && side === 1) {
+    panel(elbow, joint, 0, -0.36, 0, 0.48, 0.052, 0.052)
+    panel(elbow, silver, 0.197, -0.36, 0, 0.055, 0.29, 0.095)
+    panel(elbow, 0xff481e, 0.805, -0.36, 0, 1.17, 0.101, 0.048, 0, true)
+    panel(elbow, 0xfffbbc, 0.81, -0.379, 0.023, 1.19, 0.035, 0.028, 0, true)
+  }
+  if (kind === 2) {
+    panel(elbow, navy, 0.065, -0.425, 0, 0.192, 0.079, 0.067)
+    panel(elbow, blue, 0.144, -0.494, 0, 0.124, 0.345, 0.104)
+    panel(elbow, ice, 0.153, -0.525, side * 0.051, 0.023, 0.18, 0.01, 0, true)
+    panel(elbow, joint, 0.145, -0.668, 0, 0.084, 0.099, 0.085)
+  }
   finish(elbow)
   return { shoulder, elbow }
 }
 
-export function pilot(scene) {
+export function pilot(scene, kind = 0) {
   const root = group(scene),
     torso = group(root)
   ball(torso, navy, 0, 0.055, 0, 0.132, 0.159, 0.19)
@@ -242,15 +269,34 @@ export function pilot(scene) {
   ring(torso, navy, 0.566, 0.109, 0.147)
   ring(torso, silver, 0.583, 0.12, 0.019)
   finish(torso)
-  const head = helmet(torso)
+  const head = helmet(torso, kind)
   const legs = [leg(root, -1), leg(root, 1)]
-  const gun = arm(torso, 1),
-    fist = arm(torso, -1)
+  const gun = arm(torso, 1, kind),
+    fist = arm(torso, -1, kind)
+  if (kind) {
+    // Recolour the baked armour without changing the shared material.
+    const palette =
+      kind === 1 ? [0xf63127, 0x861e31, 0xffdfae, 0xffd979] : [0xf29127, 0x35414e, 0xd4eff1, 0x63ffe6]
+    const swaps = new Map([blue, cobalt, sky, ice].map((c, i) => [c, new T.Color(palette[i])]))
+    const source = new T.Color()
+    root.traverse((o) => {
+      if (!o.isMesh) return
+      const colors = o.geometry.attributes.color
+      for (let i = 0; i < colors.count; i++) {
+        const color = swaps.get(source.fromBufferAttribute(colors, i).getHex())
+        if (color) colors.setXYZ(i, color.r, color.g, color.b)
+      }
+    })
+  }
   return (p, t, running) => {
     root.position.set(p.x, p.y, 0)
     root.scale.x = p.dir
     root.rotation.y = -0.29 * p.dir
-    root.visible = !(p.immune && Math.floor(t * 14) % 2)
+    paint.emissive.setRGB(
+      0,
+      p.immune ? 0.12 + 0.09 * Math.cos(t * 25) : 0,
+      p.immune ? 0.32 + 0.24 * Math.cos(t * 25) : 0,
+    )
     const dash = !!p.dash,
       air = !p.ground,
       run = running && !air && !dash
@@ -299,5 +345,15 @@ export function pilot(scene) {
           : 1.61 + breathe
     fist.shoulder.rotation.z = (dash ? -1.3 : run ? 0.95 * stride : air ? -0.92 : 0.32) - lean
     fist.elbow.rotation.z = dash ? 0.65 : run ? 1.19 : 1.45
+    if (kind === 1) {
+      const arc = p.shot ? (p.shot / 0.26 - 0.5) * 2.55 * (p.combo % 2 ? 1 : -1) : 0.69
+      gun.shoulder.rotation.z = (p.shot ? 1.11 : -0.37) - lean
+      gun.elbow.rotation.z = arc - gun.shoulder.rotation.z - lean
+    }
+    if (kind === 2 && p.shot) {
+      fist.shoulder.rotation.z = 0.65 - lean
+      fist.elbow.rotation.z = 0.92 + p.aim
+      gun.elbow.rotation.z += p.aim
+    }
   }
 }

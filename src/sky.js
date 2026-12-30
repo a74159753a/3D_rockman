@@ -1,15 +1,23 @@
 import * as T from 'three'
 
-// The image only covers the far mountains. Rotors, towers and the deck are 3D.
-export function sky(scene, camera) {
-  const texture = new T.TextureLoader().load('/alpine.jpg', fit)
+export const skies = ['/alpine.jpg', '/sectors.jpg']
+// Use a small inset on each of the nine atlas cells to keep adjacent tiles out of view.
+export function sky(scene, camera, level) {
+  const texture = new T.TextureLoader().load(skies[Number(level > 0)], fit)
   texture.colorSpace = T.SRGBColorSpace
+  texture.minFilter = T.LinearFilter
+  texture.generateMipmaps = false
   scene.background = texture
   function fit() {
     if (!texture.image) return
     const aspect = texture.image.width / texture.image.height
-    texture.repeat.set(Math.min(camera.aspect / aspect, 1), Math.min(aspect / camera.aspect, 1))
-    texture.offset.set((1 - texture.repeat.x) * 0.63, (1 - texture.repeat.y) * 0.5)
+    const cell = level ? 1 / 3 : 1
+    const x = level ? (level - 1) % 3 : 0
+    const y = level ? 2 - Math.floor((level - 1) / 3) : 0
+    const w = Math.min(camera.aspect / aspect, 1) * (level ? 0.98 : 1)
+    const h = Math.min(aspect / camera.aspect, 1) * (level ? 0.96 : 1)
+    texture.repeat.set(cell * w, cell * h)
+    texture.offset.set(cell * (x + (1 - w) * 0.5), cell * (y + (1 - h) * 0.5))
   }
   return fit
 }

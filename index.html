@@ -4,11 +4,65 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#202146" />
-    <title>SKY RELAY ｜ 雲海接力</title>
+    <title>SKY RELAY ｜ 月蝕回聲</title>
     <link rel="icon" href="/pilot.png" />
   </head>
   <body>
-    <main aria-label="雲海接力">
+    <section id="hangar" aria-label="作戰部署">
+      <div class="console">
+        <div class="mast">
+          <div class="identity">
+            <svg viewBox="0 0 60 56" fill="currentColor" aria-hidden="true">
+              <path d="M0 9h25l7 11H17L39 46H29Z" />
+              <path d="M60 9H34l6 11h3l-7 8 6 8Z" />
+              <path d="M29 0l7 12H29l-7-12Z" fill="white" />
+            </svg>
+            <strong>SKY <em>RELAY</em></strong
+            ><b>月蝕回聲</b>
+          </div>
+          <button id="archive">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+              <path d="M4 3h13l3 3v15H4Z M8 8h7M8 12h8M8 16h5" /></svg
+            >劇情紀錄
+          </button>
+        </div>
+        <div class="brief">
+          <span>序章</span>
+          <div id="chapter"></div>
+        </div>
+        <div class="columns">
+          <section class="missions">
+            <div class="row-title">
+              <h2>選擇任務</h2>
+              <div id="progress"></div>
+            </div>
+            <div id="tiles"></div>
+          </section>
+          <section class="pilots">
+            <div class="row-title">
+              <h2>出擊角色</h2>
+              <div>UNIT SELECT</div>
+            </div>
+            <div id="units"></div>
+          </section>
+        </div>
+        <section id="orders">
+          <div class="order-text">
+            <div class="order-heading"><strong id="target"></strong><span id="enemy"></span></div>
+            <div id="dispatch"></div>
+            <div id="rule"></div>
+          </div>
+          <button id="launch">開始任務 <span>❯❯</span></button>
+        </section>
+        <div class="foot"><span>《洛克人 X8》非官方後日談</span><span id="storage"></span></div>
+      </div>
+    </section>
+    <dialog id="log">
+      <form method="dialog"><button aria-label="關閉">✕</button></form>
+      <h2>劇情紀錄</h2>
+      <div id="entries"></div>
+    </dialog>
+    <main aria-label="月蝕回聲" hidden>
       <canvas id="world"></canvas>
       <header>
         <div class="status">
@@ -37,10 +91,15 @@
           </button>
         </div>
       </header>
+      <div id="comms" hidden></div>
+      <section id="boss" hidden>
+        <div><b></b><span></span></div>
+        <i></i>
+      </section>
       <section id="hint">
         <div><kbd>A</kbd><kbd>D</kbd>移動</div>
         <div><kbd>Space</kbd>跳躍</div>
-        <div><kbd>J</kbd>射擊</div>
+        <div><kbd>J</kbd>攻擊</div>
         <div><kbd>Shift</kbd>衝刺</div>
       </section>
       <section id="touch">
@@ -48,7 +107,7 @@
         <button data-action="right" aria-label="右移">▶</button>
         <button data-action="dash">衝刺</button>
         <button data-action="jump">跳躍</button>
-        <button data-action="fire">射擊</button>
+        <button data-action="fire">攻擊</button>
       </section>
       <section id="cover" hidden>
         <div class="panel">
@@ -56,6 +115,8 @@
           <h1></h1>
           <p></p>
           <button id="resume">繼續遊戲</button>
+          <button id="select">返回選關</button>
+          <button id="retry">重試首領戰</button>
           <button id="restart">重新挑戰</button>
           <button id="audio">音效開啟</button>
         </div>

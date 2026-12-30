@@ -193,7 +193,7 @@ export function windFarm(scene) {
   return rotors
 }
 
-export function drone(scene) {
+export function drone(scene, kind) {
   const root = group(scene)
   // A gimballed targeting lens between paired ducted fans.
   box(root, ink, 0, 0, 0, 0.94, 0.39, 0.62)
@@ -211,6 +211,19 @@ export function drone(scene) {
   orb(root, 0xff4913, 0, 0, 0.509, 0.205, 0.205, 0.075, true)
   orb(root, 0xffedba, 0, 0, 0.54, 0.104, 0.104, 0.031, true)
   for (const s of [-1, 1]) {
+    if (kind === 1) {
+      if (s === 1) box(root, steel, 0, -0.52, 0, 0.7, 0.63, 0.57)
+      box(root, ink, s * 0.38, -0.692, 0, 0.33, 0.28, 0.83)
+      box(root, amber, s * 0.38, -0.48, 0, 0.32, 0.18, 0.76)
+      box(root, steel, s * 0.49, 0.02, 0.07, 0.22, 0.61, 0.46)
+      box(root, ink, s * 0.49, 0.08, 0.39, 0.15, 0.151, 0.52)
+      box(root, 0xff8651, s * 0.49, 0.08, 0.654, 0.078, 0.081, 0.025, true)
+      continue
+    }
+    if (kind === 2) {
+      box(root, 0x8cadd4, s * 0.57, 0.16, 0, 0.48, 0.107, 0.45).rotation.z = 0.52 * s
+      box(root, steel, s * 0.68, 0.28, -0.16, 0.081, 0.44, 0.39).rotation.z = 0.4 * s
+    }
     const duct = group(root, s * 0.65, 0.045, 0)
     duct.rotation.z = s * 0.14
     cyl(duct, ink, 0, 0, 0, 0.304, 0.21, 1, 20)
@@ -227,6 +240,7 @@ export function drone(scene) {
     box(root, 0xff5627, s * 0.357, 0.072, 0.322, 0.121, 0.028, 0.033, true)
   }
   bake(root, alloy(0.62, 0.69, 0.001))
+  root.userData.kind = kind
   root.userData.eye = orb(root, 0xfffaca, 0, 0, 0.569, 0.28, 0.28, 0.06, true)
   root.userData.armor = root.children.find((o) => o.material?.emissive)
   return root
@@ -239,19 +253,6 @@ export function shard(scene) {
   mesh(obj, new T.TorusGeometry(0.193, 0.019, 5, 4), 0xfff693, 0, 0, 0.062, 1, 1.37, 1, true)
   return obj
 }
-export function gate(scene, x, h) {
-  const base = group(scene, x, h, -0.42)
-  for (const s of [-1, 1]) {
-    box(base, ink, s * 1.35, 1.76, 0, 0.38, 3.52, 0.55)
-    box(base, glow, s * 1.34, 1.76, 0.29, 0.084, 3.36, 0.04, true)
-    box(base, amber, s * 1.35, 0.32, 0, 0.56, 0.64, 0.64)
-  }
-  box(base, steel, 0, 3.59, 0, 3.12, 0.39, 0.73)
-  for (let i = -1; i <= 1; i++) box(base, glow, i * 0.49, 3.59, 0.4, 0.24, 0.21, 0.06, true)
-  const disk = mesh(base, new T.CircleGeometry(1.16, 32), glow, 0, 1.66, 0, 1, 1.4, 1, true)
-  disk.material = new T.MeshBasicMaterial({ color: glow, transparent: true, opacity: 0.34 })
-  mesh(base, new T.TorusGeometry(1.16, 0.051, 6, 32), glow, 0, 1.66, 0, 1, 1.4, 1, true)
-}
 export function projectile(scene, hostile) {
   const obj = group(scene)
   const color = hostile ? 0xff4112 : 0x26dfff
@@ -260,4 +261,107 @@ export function projectile(scene, hostile) {
   orb(obj, color, 0, 0, 0, hostile ? 0.27 : 0.59, 0.179, 0.164, true)
   orb(obj, 0xfffbd3, 0, 0, 0.088, hostile ? 0.25 : 0.53, 0.1, 0.11, true)
   return obj
+}
+
+// Guardians have a shared optical core. The radial mounts change by mission and phase.
+export function guardian(scene, level, color, phase = 0) {
+  const root = group(scene)
+  const core = group(root)
+  const hull = level === 9 ? [0x8b1728, 0x6237b9, 0xff9a23][phase] : color
+  orb(core, ink, 0, 0, 0, 1.97, 1.92, 1.38)
+  for (const s of [-1, 1]) {
+    box(core, steel, s * 0.69, 0.06, 0.15, 0.46, 1.3, 0.84).rotation.z = -s * 0.23
+    box(core, hull, s * 0.72, 0.26, 0.54, 0.32, 0.74, 0.22).rotation.z = -s * 0.23
+    for (let k = 0; k < 4; k++)
+      box(core, ink, s * 0.76, 0.11 + 0.11 * k, 0.666, 0.22, 0.047, 0.06).rotation.z = s * 0.3
+    box(core, hull, s * 0.42, 0.67, 0.31, 0.26, 0.94, 0.29).rotation.z = -s * 0.54
+  }
+  for (const [r, z, c] of [
+    [0.688, 0.45, ink],
+    [0.607, 0.62, steel],
+    [0.535, 0.698, hull],
+    [0.476, 0.76, ink],
+    [0.32, 0.79, hull],
+  ]) {
+    cyl(core, c, 0, 0, z, r, 0.166, 1, 12).rotation.x = Math.PI / 2
+  }
+  orb(core, hull, 0, 0, 0.872, 0.56, 0.56, 0.23, true)
+  orb(core, white, 0, 0, 0.97, 0.35, 0.36, 0.092, true)
+  bake(core, alloy(0.44, 0.64, 0.002))
+  const flash = flare(core, 0, 0, 1.1, 1.9, hull)
+  const array = group(root, 0, 0, -0.28)
+  const radial = [4, 2, 2, 4, 9, 6, 4, 5, 7, [4, 8, 12][phase]][level]
+  for (let j = 0; j < radial; j++) {
+    const wing = group(array)
+    wing.rotation.z = (j * Math.PI * 2) / radial + Math.PI / 2
+    const len = [1.28, 1.12, 1.7, 1.07, 1.01, 1.5, 0.95, 1.25, 1.2, 1.12][level]
+    box(wing, steel, 0, 1, 0, 0.29, 0.9, 0.35)
+    if (level === 1 || level === 6) {
+      box(wing, hull, 0, 1.56, 0, 0.97, 0.82, 0.91)
+      for (let i = -1; i <= 1; i++) cyl(wing, silverMetal, i * 0.265, 2.13, 0, 0.154, 0.54, 0.035, 7)
+    } else if (level === 0 || level === 2) {
+      for (let i = 0; i < 4; i++) {
+        const vane = box(
+          wing,
+          i % 2 ? hull : steel,
+          (j % 2 ? 1 : -1) * (0.09 + i * 0.18),
+          1.35 - i * 0.06,
+          0,
+          0.205,
+          len - i * 0.16,
+          0.23,
+        )
+        vane.rotation.z = (j % 2 ? 1 : -1) * 0.36
+      }
+    } else {
+      cyl(wing, hull, 0, 1.12, 0, 0.304, len, 0.035, 5)
+      box(wing, white, 0, 1.18, 0.177, 0.074, 0.46, 0.06, true)
+      if (level === 3 || level === 8)
+        box(wing, steel, 0.17, 1.65, 0.08, 0.12, 0.68, 0.14).rotation.z = -0.48
+    }
+    box(wing, hull, 0, 1.002, 0.24, 0.26, 0.19, 0.13, true)
+  }
+  if (level >= 7) {
+    for (const r of [1.39, 1.72]) {
+      mesh(array, new T.TorusGeometry(r, 0.029, 5, 46), hull, 0, 0, 0.17, 1, 1, 1, true)
+    }
+  }
+  bake(array, alloy(0.68, 0.58, 0.002))
+  return (b, t, dir) => {
+    root.visible = b.active && b.phase === phase && b.hp > 0
+    if (!root.visible) return
+    root.position.set(b.x, Math.max(b.h + 1.5, b.y), 0)
+    root.rotation.y = dir * 0.32
+    array.rotation.z =
+      level === 0 || level === 2 || level === 3
+        ? Math.sin(t * 3) * 0.24 + (level === 2 ? 0 : 0.76)
+        : t * (0.4 + level * 0.061 + phase * 0.6)
+    core.children[0].material.emissive.set(b.flash ? 0xffac6a : 0)
+    flash.scale.setScalar(b.delay < 0.55 ? 3.4 + Math.sin(t * 38) : 1.8)
+    root.scale.setScalar(level === 8 ? 0.78 : 1 + phase * 0.105)
+  }
+}
+const silverMetal = 0xc3d3de
+
+export function hazardView(scene, color) {
+  const beams = []
+  return (list, t) => {
+    while (beams.length < list.length) {
+      const beam = box(scene, color, 0, 0, 0, 1, 1, 1, true)
+      beam.material = beam.material.clone()
+      beam.material.transparent = true
+      beam.material.depthWrite = false
+      beam.material.toneMapped = false
+      beams.push(beam)
+    }
+    beams.forEach((beam, i) => {
+      const a = list[i]
+      beam.visible = !!a
+      if (!a) return
+      const h = a.active || a.timer < 0.84 ? a.height : 0.084
+      beam.position.set(a.x, a.y + h / 2, 0)
+      beam.scale.set(1.11, h, 0.81)
+      beam.material.opacity = a.active ? 0.86 : 0.32 + 0.2 * Math.sin(22 * t)
+    })
+  }
 }

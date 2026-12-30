@@ -1,23 +1,34 @@
 import * as T from 'three'
 import { pilot } from './pilot.js'
-import { platforms, clamp, goal } from './game.js'
+import { stages } from './campaign.js'
+import { clamp } from './game.js'
 import { lighting } from './lighting.js'
 import { sky } from './sky.js'
 import { effects, flare } from './effects.js'
-import { platform, windFarm, drone, shard, projectile, gate } from './models.js'
+import { platform, windFarm, drone, shard, projectile, guardian, hazardView, box } from './models.js'
 
 export function makeView(canvas, game) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false })
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(32, 1, 0.1, 100)
   const track = lighting(scene, renderer)
-  const fit = sky(scene, camera)
-  const rotors = windFarm(scene)
+  const { level, platforms } = game
+  const color = parseInt(stages[level].color.slice(1), 16)
+  const fit = sky(scene, camera, level)
+  const rotors = level ? [] : windFarm(scene)
+  const bosses = Array.from({ length: level === 9 ? 3 : 1 }, (_, i) => guardian(scene, level, color, i))
+  const hazards = hazardView(scene, color)
+  if (level) {
+    const tint = new T.Color(color)
+    for (const obj of scene.children) if (obj.isDirectionalLight) obj.color.lerp(tint, 0.49)
+    for (const [a, b, h] of platforms) {
+      box(scene, color, (a + b) / 2, h - 0.29, 1.5, b - a - 0.63, 0.056, 0.03, true)
+    }
+  }
   platforms.forEach((data, i) => platform(scene, data, i))
-  gate(scene, goal, platforms.at(-1)[2])
-  const hero = pilot(scene)
+  const hero = pilot(scene, game.pilot)
   const gems = game.shards.map(() => shard(scene))
-  const enemies = game.enemies.map(() => drone(scene))
+  const enemies = game.enemies.map((e) => drone(scene, e.kind))
   const shadow = new T.Mesh(
     new T.CircleGeometry(1, 24),
     new T.MeshBasicMaterial({
@@ -40,7 +51,8 @@ export function makeView(canvas, game) {
   for (const o of gems) flare(o, 0, 0, 0.02, 1.16, 0xffae16, 0.66)
   for (const o of enemies) {
     flare(o, 0, 0, 0.59, 0.85, 0xff3a09, 0.92)
-    for (const s of [-1, 1]) flare(o, s * 0.65, -0.176, 0.03, 0.36, 0xff7024, 0.9)
+    if (o.userData.kind !== 1)
+      for (const s of [-1, 1]) flare(o, s * 0.65, -0.176, 0.03, 0.36, 0xff7024, 0.9)
   }
   const dust = new T.BufferGeometry()
   const points = []
@@ -74,8 +86,16 @@ export function makeView(canvas, game) {
   window.addEventListener('resize', resize)
   function draw(g, t, dt, run) {
     const p = g.hero
-    const tx = Math.max(Math.min(10, width * 0.5), p.x + width * 0.21)
-    const ty = height * 0.225 + Math.max(0, p.y) * 0.57
+    const arena = g.boss.active
+    const tx = arena ? g.boss.left + 7.5 : Math.max(Math.min(10, width * 0.5), p.x + width * 0.21)
+    const depth = arena ? Math.max(19.77, (19.77 * 16.8) / width) : 19.77
+    const ty = arena
+      ? g.boss.h + Math.min(3.5, (2.25 * depth) / 19.77)
+      : height * 0.225 + Math.max(0, p.y) * 0.69
+    if (camera.position.z !== depth) {
+      scene.fog.near = depth + 3
+      scene.fog.far = depth + 63
+    }
     if (cx === undefined || g.mode === 'ready') {
       cx = tx
       cy = ty
@@ -83,10 +103,16 @@ export function makeView(canvas, game) {
     cx += (tx - cx) * (1 - Math.exp(-dt * 8))
     cy += (ty - cy) * (1 - Math.exp(-dt * 5))
     shake = Math.max(0, shake - dt)
-    camera.position.set(cx + shake * Math.sin(t * 145), cy + 3 + shake * Math.cos(t * 164), 19.77)
+    camera.position.set(
+      cx + shake * Math.sin(t * 145),
+      cy + depth * 0.152 + shake * Math.cos(t * 164),
+      depth,
+    )
     camera.rotation.x = -0.151
     motes.position.set(Math.sin(t * 0.6) * 1.3, Math.sin(t) * 0.47, 0)
     track(p.x)
+    for (const drawBoss of bosses) drawBoss(g.boss, t, Math.sign(p.x - g.boss.x))
+    hazards(g.hazards, t)
     hero(p, t, run)
     const floor = platforms.find(([a, b, h]) => a <= p.x && b >= p.x && p.y >= h)
     shadow.visible = !!floor
@@ -102,9 +128,9 @@ export function makeView(canvas, game) {
     enemies.forEach((obj, i) => {
       const e = g.enemies[i]
       obj.visible = e.hp > 0
-      obj.position.set(e.x, e.y + (g.mode === 'ready' ? 0.12 * Math.sin(t * 3) : 0), 0)
+      obj.position.set(e.x, e.y + (g.mode === 'ready' && e.kind !== 1 ? 0.12 * Math.sin(t * 3) : 0), 0)
       obj.rotation.y = clamp((p.x - e.x) * 0.22, -0.72, 0.72)
-      obj.rotation.z = Math.sin(t * 3 + i) * 0.09
+      obj.rotation.z = e.kind === 1 ? 0 : Math.sin(t * 3 + i) * 0.09
       obj.userData.armor.material.emissive.set(e.flash ? 0xff9876 : 0)
       obj.userData.eye.visible = e.cooldown < 0.52 && Math.sin(t * 29) > 0
     })
@@ -112,6 +138,7 @@ export function makeView(canvas, game) {
     g.bullets.forEach((b, i) => {
       shots[i] ??= [projectile(scene, false), projectile(scene, true)]
       const obj = shots[i][Number(!!b.hostile)]
+      obj.scale.setScalar(b.power ? 2 : 1)
       obj.rotation.z = Math.atan2(b.vy, b.vx)
       obj.position.set(b.x, b.y, 0.32)
       obj.visible = true
@@ -124,5 +151,19 @@ export function makeView(canvas, game) {
     fx.update(dt)
     renderer.render(scene, camera)
   }
-  return { draw, effect }
+  function dispose() {
+    window.removeEventListener('resize', resize)
+    const resources = new Set([scene.background, scene.environment])
+    scene.traverse((node) => {
+      if (node.shadow) node.shadow.dispose()
+      if (node.geometry) resources.add(node.geometry)
+      if (node.material) {
+        resources.add(node.material)
+        if (node.material.map) resources.add(node.material.map)
+      }
+    })
+    resources.forEach((r) => r.dispose())
+    renderer.dispose()
+  }
+  return { draw, effect, dispose }
 }

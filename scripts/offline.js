@@ -31,6 +31,10 @@ html = html
   .replace('<script type="module" src="/src/main.js"></script>', () => '<script>' + js + '</script>')
 for (const [name, mime] of [
   ['pilot.png', 'image/png'],
+  ['crew0.png', 'image/png'],
+  ['crew1.png', 'image/png'],
+  ['crew2.png', 'image/png'],
+  ['sectors.jpg', 'image/jpeg'],
   ['alpine.jpg', 'image/jpeg'],
 ]) {
   const bytes = await readFile('public/' + name)
