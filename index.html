@@ -175,8 +175,26 @@
         <dt>Esc</dt>
         <dd>暫停或跳過過場</dd>
       </dl>
+      <div class="mix-controls">
+        <label
+          >音效音量<input type="range" id="fx-volume" min="0" max="100" step="5" /><output
+            id="fx-value"
+            for="fx-volume"
+          ></output
+        ></label>
+        <label
+          >配音語速<input type="range" id="voice-rate" min="90" max="110" step="5" /><output
+            id="rate-value"
+            for="voice-rate"
+          ></output
+        ></label>
+      </div>
       <div class="transfer">
         <button data-sound>音效開啟</button><button data-voice>配音開啟</button>
+      </div>
+      <div class="transfer">
+        <button id="sample-sound">試聽砲擊</button>
+        <button id="sample-voice">試聽配音</button>
       </div>
       <p>
         首領出招前會標示攻擊路線。對應弱點的特武命中時造成 1.5 倍傷害並打斷攻擊，首領會停頓 0.8

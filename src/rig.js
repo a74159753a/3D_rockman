@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import ray from '../art/characters/ray.glb?url'
 import edge from '../art/characters/edge.glb?url'
 import kite from '../art/characters/kite.glb?url'
+import { finishMesh, jawMotion } from './surface.js'
 import { flare } from './effects.js'
 import { comboTime } from './combo.js'
 import { cuts } from './weapons.js'
@@ -20,7 +21,8 @@ export async function loadRig(kind) {
 
 const { sin, cos, PI } = Math
 const { smoothstep, lerp } = T.MathUtils
-const X = new T.Vector3(1, 0, 0)
+const X = new T.Vector3(1, 0, 0),
+  Y = new T.Vector3(0, 1, 0)
 
 // Sample the actual blade socket once. The trail is independent of frame
 // rate and won't bridge two clips after a pause, a turn or a restart.
@@ -86,8 +88,11 @@ export function riggedPilot(scene, kind, glb) {
   const bones = {}
   const armor = new Map()
   root.updateMatrixWorld()
+  let jaw
   root.traverse((o) => {
     if (o.isSkinnedMesh) {
+      finishMesh(o)
+      if (o.material.name === 'Face') jaw = jawMotion(o, kind)
       o.frustumCulled = false
       o.castShadow = true
       o.receiveShadow = true
@@ -136,10 +141,34 @@ export function riggedPilot(scene, kind, glb) {
     slide = 0,
     raised = 0,
     sight = 0,
+    landing = 0,
+    lastVy = 0,
+    wasAir = false,
+    kick = 0,
+    lastShot = 0,
     lastTime
-  return (p, t, running) => {
+  const turn = new T.Quaternion()
+  function yaw(name, angle) {
+    const b = bones[name]
+    delta.setFromAxisAngle(Y, angle)
+    b.node.quaternion.multiply(turn.copy(b.inv).multiply(delta).multiply(b.basis))
+  }
+  return (p, t, running, shot) => {
     const dt = Math.min(0.1, t - (lastTime ?? t))
     lastTime = t
+    const portrait = shot?.angle === 'close'
+    const speech = portrait ? shot.opening || 0 : 0
+    jaw?.(speech)
+    // Landing compression and recoil are visual only. Their springs
+    // never change the hitbox or authored contact time.
+    landing *= Math.exp(-dt * 16)
+    if (wasAir && p.ground && !shot) landing = Math.min(1, Math.max(0, -lastVy / 12))
+    lastVy = p.vy
+    wasAir = !p.ground
+    kick *= Math.exp(-dt * 19)
+    if (kind !== 1 && p.shot > lastShot) kick = kind === 2 ? 0.32 : p.shot > 0.15 ? 1 : 0.5
+    lastShot = p.shot
+    if (shot) landing = kick = 0
     const blend = (v, on, speed) => lerp(v, Number(!!on), 1 - Math.exp(-dt * speed))
     moving = blend(moving, running && p.ground && !p.dash, 24)
     airborne = blend(airborne, !p.ground && !p.dash, 26)
@@ -147,10 +176,10 @@ export function riggedPilot(scene, kind, glb) {
     raised = blend(raised, p.shot || p.charge, p.shot ? 65 : 21)
     sight = lerp(sight, kind === 2 && p.shot ? p.aim : 0, 1 - Math.exp(-dt * 18))
     root.position.set(p.x, p.y, 0)
-    root.rotation.y = 1.35 * p.dir
+    root.rotation.y = (portrait ? 1.13 : 1.35) * p.dir
     for (const [m, base] of armor) {
       m.emissive.copy(base)
-      if (p.immune) m.emissive.setRGB(0.08, 0.32, 0.6 + 0.35 * cos(t * 27))
+      if (p.immune && !shot) m.emissive.setRGB(0.08, 0.32, 0.6 + 0.35 * cos(t * 27))
     }
 
     const attack = kind === 1 && p.combo
@@ -166,18 +195,23 @@ export function riggedPilot(scene, kind, glb) {
     if (p.combo === 5) cut *= smoothstep(p.shot, 0, 0.11)
     const legs = cut * (1 - Math.max(moving, airborne, slide))
     const wave = sin(p.run)
-    const lower = slide * 0.3 + moving * (0.13 - 0.04 * cos(2 * p.run)) + airborne * 0.07
+    const lower =
+      0.115 * landing + slide * 0.3 + moving * (0.13 - 0.04 * cos(2 * p.run)) + airborne * 0.07
     const lift = 0.007 * sin(3.8 * t) - 0.06 * raised * Number(kind !== 1)
     pelvis.position.lerp(height.set(0, origin.y - lower + lift, 0), 1 - legs)
     // Keep the authored hip turn in a planted strike. While running,
     // preserve forward movement and let the gait carry the lower body.
     pitch('pelvis', 0, legs)
     const lean = 0.09 + 0.33 * moving + 0.78 * slide + 0.16 * airborne
-    const torso = lean - 0.26 * sight
+    const breath = sin(t * 3.3 + kind)
+    const torso = lean - 0.26 * sight - kick * 0.17 + landing * 0.19 + 0.019 * breath
     pitch('spine', torso * 0.62, cut)
     pitch('chest', torso * 0.38, cut)
     pitch('neck', -lean * 0.42, cut)
-    pitch('head', -lean * 0.48 - 0.27 * sight, cut)
+    pitch('head', -lean * 0.48 - 0.27 * sight + 0.026 * speech - 0.017 * breath, cut)
+    const twist = (1 - cut) * (0.115 * moving * wave + (kind === 2 ? p.hand : 1) * kick * 0.14)
+    yaw('chest', twist)
+    yaw('head', -twist * 0.72 + (portrait ? -p.dir * (0.165 + 0.08 * sin(t * 1.7)) : 0))
     for (const side of [-1, 1]) {
       const s = side === -1 ? 'R' : 'L'
       const ankle = side * wave * 0.405 * moving + side * (0.43 * slide + 0.34 * airborne)
@@ -197,9 +231,9 @@ export function riggedPilot(scene, kind, glb) {
         elbow = -0.88
       }
       if (kind === 2 || (kind === 0 && side === -1)) {
-        const aim = kind === 2 ? p.aim : 0
+        const aim = kind === 2 ? sight : 0
         const recoil = kind === 2 ? (p.hand === -side ? p.shot : 0) : Math.max(0, p.shot - 0.08)
-        upper = lerp(upper, -0.49 - aim * 0.75 - 0.45 * slide, raised)
+        upper = lerp(upper, -0.49 - aim * 0.75 - 0.45 * slide + kick * 0.17, raised)
         elbow = lerp(elbow, -PI / 2 - aim - upper - recoil * 1.4, raised)
       }
       pitch('upper_arm' + s, upper - torso, cut)

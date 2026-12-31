@@ -62,7 +62,7 @@ export function lighting(scene, renderer) {
 
 // Tileable variation in paint and roughness. Generated once, shared across meshes.
 let grain
-export function alloy(roughness, metalness, scale) {
+export function brushedFinish() {
   if (!grain) {
     const c = document.createElement('canvas')
     c.width = c.height = 512
@@ -110,6 +110,10 @@ export function alloy(roughness, metalness, scale) {
     grain = new T.CanvasTexture(c)
     grain.wrapS = grain.wrapT = T.RepeatWrapping
   }
+  return grain
+}
+export function alloy(roughness, metalness, scale) {
+  brushedFinish()
   return new T.MeshStandardMaterial({
     vertexColors: true,
     metalness,

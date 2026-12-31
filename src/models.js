@@ -470,19 +470,72 @@ export function shard(scene) {
   mesh(obj, new T.TorusGeometry(0.193, 0.019, 5, 4), 0xfff693, 0, 0, 0.062, 1, 1.37, 1, true)
   return obj
 }
+// White-hot core, tapered wake and two off-axis filaments. One textured
+// plane per friendly round keeps rapid dual fire cheap on integrated GPUs.
+const trails = new Map()
+function plasma(pistol) {
+  if (trails.has(pistol)) return trails.get(pistol)
+  const canvas = document.createElement('canvas')
+  canvas.width = 384
+  canvas.height = 128
+  const ctx = canvas.getContext('2d')
+  const tint = pistol ? '#ff5a17' : '#0cbbff'
+  const glow = ctx.createRadialGradient(0, 0, 1, 0, 0, 64)
+  glow.addColorStop(0, '#ffffff')
+  glow.addColorStop(0.18, pistol ? '#fff181' : '#ccffff')
+  glow.addColorStop(0.39, tint + 'dd')
+  glow.addColorStop(0.7, tint + '40')
+  glow.addColorStop(1, tint + '00')
+  ctx.save()
+  ctx.translate(278, 64)
+  ctx.scale(1.6, 1)
+  ctx.fillStyle = glow
+  ctx.fillRect(-64, -64, 128, 128)
+  ctx.restore()
+  const beam = ctx.createLinearGradient(0, 0, 316, 0)
+  beam.addColorStop(0, tint + '00')
+  beam.addColorStop(0.62, tint + 'a0')
+  beam.addColorStop(0.84, '#eeffff')
+  beam.addColorStop(1, '#ffffff')
+  ctx.fillStyle = beam
+  ctx.beginPath()
+  ctx.moveTo(0, 64)
+  ctx.quadraticCurveTo(148, 60, 267, 49)
+  ctx.bezierCurveTo(327, 43, 329, 85, 267, 79)
+  ctx.quadraticCurveTo(148, 68, 0, 64)
+  ctx.fill()
+  ctx.lineWidth = 2
+  ctx.strokeStyle = beam
+  for (const sign of [-1, 1]) {
+    ctx.beginPath()
+    ctx.moveTo(16, 64 + sign * 28)
+    ctx.bezierCurveTo(135, 64 + sign * 5, 250, 64 + sign * 48, 296, 64 + sign * 18)
+    ctx.stroke()
+  }
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  const material = new T.MeshBasicMaterial({
+    map,
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+    blending: T.NormalBlending,
+  })
+  trails.set(pistol, material)
+  return material
+}
 export function projectile(scene, hostile, pistol = false) {
   const obj = group(scene)
-  if (pistol) {
-    flare(obj, -0.29, 0, 0, 1.5, 0xff5731).scale.y = 0.22
-    orb(obj, 0xff7641, -0.12, 0, 0, 0.76, 0.09, 0.09, true)
-    orb(obj, 0xffefbe, 0, 0, 0.04, 0.46, 0.058, 0.05, true)
+  if (!hostile) {
+    const trail = new T.Mesh(new T.PlaneGeometry(1.72, pistol ? 0.31 : 0.66), plasma(pistol))
+    trail.position.x = -0.39
+    obj.add(trail)
     return obj
   }
-  const color = hostile ? 0xff4112 : 0x26dfff
-  flare(obj, 0, 0, 0.02, 1.14, color)
-  flare(obj, -0.28, 0, 0, 1.55, color).scale.y = 0.27
-  orb(obj, color, 0, 0, 0, hostile ? 0.27 : 0.59, 0.179, 0.164, true)
-  orb(obj, 0xfffbd3, 0, 0, 0.088, hostile ? 0.25 : 0.53, 0.1, 0.11, true)
+  flare(obj, 0, 0, 0.02, 1.14, 0xff4112)
+  flare(obj, -0.28, 0, 0, 1.55, 0xff4112).scale.y = 0.27
+  orb(obj, 0xff4112, 0, 0, 0, 0.27, 0.179, 0.164, true)
+  orb(obj, 0xfffbd3, 0, 0, 0.088, 0.25, 0.1, 0.11, true)
   return obj
 }
 

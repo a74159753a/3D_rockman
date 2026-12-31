@@ -3,7 +3,8 @@ import { chipTotal } from './training.js'
 import { pilots, stages, unlocked } from './campaign.js'
 import { routes } from './exploration.js'
 import { equipment as cores, backup, restore, clock } from './progress.js'
-import { setVoice } from './cinema.js'
+import { setMix } from './audio.js'
+import { setVoice, setDelivery } from './cinema.js'
 import { skies } from './sky.js'
 
 const $ = (s) => document.querySelector(s)
@@ -77,11 +78,29 @@ export function base(data, save, refresh) {
   })
   document.querySelector('[data-options]').onclick = () => $('#options').showModal()
   function audio() {
+    $('#sample-sound').disabled = !data.sound || !data.effectsVolume
+    $('#sample-voice').disabled = !data.voice
     setVoice(data.voice)
+    setMix(data.effectsVolume)
+    setDelivery(data.delivery)
+    $('#fx-volume').value = Math.round(data.effectsVolume * 100)
+    $('#voice-rate').value = Math.round(data.delivery * 100)
+    $('#fx-value').textContent = $('#fx-volume').value + '%'
+    $('#rate-value').textContent = data.delivery.toFixed(2) + '×'
     for (const b of document.querySelectorAll('[data-sound]'))
       b.textContent = data.sound ? '音效開啟' : '音效關閉'
   }
   audio()
+  for (const [id, key] of [
+    ['#fx-volume', 'effectsVolume'],
+    ['#voice-rate', 'delivery'],
+  ]) {
+    $(id).oninput = () => {
+      data[key] = Number($(id).value) / 100
+      audio()
+    }
+    $(id).onchange = save
+  }
   for (const name of ['sound', 'voice'])
     for (const b of document.querySelectorAll('[data-' + name + ']')) {
       b.onclick = () => {

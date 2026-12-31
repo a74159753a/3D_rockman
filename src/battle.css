@@ -137,3 +137,25 @@
     padding-top: 0.2em;
   }
 }
+.mix-controls {
+  display: grid;
+  gap: 0.6em;
+  padding: 1em;
+  background: #091a2c;
+  border: 1px solid #2c4b68;
+  margin: 1em 0;
+}
+.mix-controls label {
+  display: grid;
+  grid-template-columns: 4.5em 1fr 3.8em;
+  align-items: center;
+}
+.mix-controls input {
+  width: 100%;
+  accent-color: #65e8fc;
+}
+.mix-controls output {
+  text-align: right;
+  color: #81f5ff;
+  font-variant-numeric: tabular-nums;
+}

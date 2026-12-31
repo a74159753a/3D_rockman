@@ -1,3 +1,4 @@
+import { front, impact } from './atmosphere.js'
 import * as T from 'three'
 
 function spriteMap(smoke) {
@@ -53,27 +54,60 @@ export function effects(scene) {
   let spark = 0,
     cloud = 0,
     burst = 0
+  const ringGeometry = new T.RingGeometry(0.965, 1, 56)
+  let cursor = 0
+  const rings = Array.from({ length: 10 }, () => {
+    const m = new T.MeshBasicMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+      toneMapped: false,
+      side: T.DoubleSide,
+    })
+    const ring = new T.Mesh(ringGeometry, m)
+    ring.visible = false
+    scene.add(ring)
+    return ring
+  })
   const lamp = new T.PointLight(0xffffff, 0, 3)
   scene.add(lamp)
   function emit(type, x, y, dir = 1, detail = 0) {
+    const shock = impact(type, detail)
+    if (shock) {
+      const [tint, radius, duration] = shock
+      for (const factor of [1, 0.7]) {
+        const ring = rings[cursor++ % rings.length]
+        ring.visible = true
+        ring.position.set(x, y, 0.52)
+        ring.rotation.y = type === 'cannon' ? 1.14 : 0.2
+        ring.material.color.set(tint)
+        ring.userData = { age: 0, duration, radius: radius * factor }
+      }
+    }
     const blast = type === 'explode',
       jet = type === 'jet',
       shot = type === 'fire' || type === 'cannon' || type === 'pistol'
     const hot = blast || type === 'hit' || type === 'hurt'
     const color =
-      type === 'special'
-        ? [0x39dfff, 0x35ffcb, 0xff8532][detail]
-        : type === 'slash'
-          ? 0x10ffd5
-          : type === 'pistol'
-            ? 0xff6231
-            : type === 'charged'
-              ? 0x58ffff
-              : hot
-                ? 0xff7221
-                : jet || shot || type === 'dash'
-                  ? 0x36dfff
-                  : 0xffc13c
+      type === 'break'
+        ? 0x50ffeb
+        : type === 'rage'
+          ? 0xff3010
+          : type === 'land'
+            ? 0xbdc5ca
+            : type === 'special'
+              ? [0x39dfff, 0x35ffcb, 0xff8532][detail]
+              : type === 'slash'
+                ? 0x10ffd5
+                : type === 'pistol'
+                  ? 0xff6231
+                  : type === 'charged'
+                    ? 0x58ffff
+                    : hot
+                      ? 0xff7221
+                      : jet || shot || type === 'dash'
+                        ? 0x36dfff
+                        : 0xffc13c
     const size =
       type === 'special'
         ? 3
@@ -97,15 +131,15 @@ export function effects(scene) {
     flash.position.set(x, y, 0.52)
     flash.material.color.set(color)
     flash.scale.set(size * (shot || jet ? 1.85 : 1), size, 1)
-    flash.material.opacity = 1
+    flash.material.opacity = type === 'land' ? 0.2 : shot ? 0.66 : 1
     if (!jet && type !== 'jump' && (blast || lamp.intensity < 3)) {
       lamp.color.set(color)
       lamp.position.set(x, y, 0.61)
-      lamp.intensity = blast ? 15 : shot ? 3.4 : 2.6
+      lamp.intensity = blast ? 25 : shock ? 12 : shot ? 3.4 : 2.6
     }
     for (let i = 0; i < (blast ? 32 : jet ? 2 : shot ? 4 : 12); i++) {
       const o = sparks[spark++ % sparks.length]
-      const a = Math.random() * Math.PI * 2
+      const a = Math.random() * Math.PI * (type === 'land' ? 1 : 2)
       const speed = 2 + Math.random() * (blast ? 10 : 4)
       o.position.set(x, y, 0.35 + Math.random() * 0.24)
       o.visible = true
@@ -119,7 +153,7 @@ export function effects(scene) {
           (type === 'jump' ? 2 : 0),
       }
     }
-    if (blast || shot || type === 'hit' || type === 'jump') {
+    if (blast || shot || type === 'hit' || type === 'jump' || type === 'land') {
       for (let i = 0; i < (blast ? 7 : 1); i++) {
         const o = clouds[cloud++ % clouds.length]
         o.position.set(x, y, 0.26)
@@ -136,6 +170,15 @@ export function effects(scene) {
     }
   }
   function update(dt) {
+    for (const ring of rings) {
+      if (!ring.visible) continue
+      const a = ring.userData
+      a.age += dt
+      const { scale, alpha } = front(a.age, a.duration)
+      ring.scale.setScalar(a.radius * scale)
+      ring.material.opacity = alpha
+      ring.visible = alpha > 0
+    }
     const decay = Math.exp(-dt * 11)
     lamp.intensity *= decay
     for (const o of bursts) {
@@ -168,7 +211,7 @@ export function effects(scene) {
     }
   }
   function reset() {
-    for (const o of [...sparks, ...clouds, ...bursts]) o.visible = false
+    for (const o of [...sparks, ...clouds, ...bursts, ...rings]) o.visible = false
     lamp.intensity = 0
   }
   return { emit, update, reset }

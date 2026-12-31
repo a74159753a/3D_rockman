@@ -85,6 +85,11 @@ export function normalize(raw = {}) {
     endings: cleared.includes(9)
       ? pilots.flatMap((_, i) => (Array.isArray(raw.endings) && raw.endings.includes(i) ? [i] : []))
       : [],
+    effectsVolume:
+      Number.isFinite(raw.effectsVolume) && raw.effectsVolume >= 0 && raw.effectsVolume <= 1
+        ? raw.effectsVolume
+        : 0.8,
+    delivery: [0.9, 0.95, 1, 1.05, 1.1].includes(raw.delivery) ? raw.delivery : 0.95,
     sound: raw.sound !== false,
     voice: raw.voice !== false,
     compatible: raw.compatible === true,
@@ -126,6 +131,8 @@ export function restore(current, text) {
     midpoint: current.midpoint ?? incoming.midpoint,
     checkpoint: current.checkpoint ?? incoming.checkpoint,
     core: current.core ?? incoming.core,
+    effectsVolume: current.effectsVolume,
+    delivery: current.delivery,
     sound: current.sound,
     voice: current.voice,
     compatible: current.compatible,

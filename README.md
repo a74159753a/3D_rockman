@@ -8,6 +8,18 @@
 
 [艾克斯出擊](docs/launch.png) · [傑洛的光劍](docs/saber.png) · [艾克賽爾出擊](docs/gunner.png) · [冶煉爐實機畫面](docs/foundry.png)
 
+## 第八階段｜裝甲、動作與聲音
+
+[下載遊戲 ZIP](https://github.com/a74159753a/3D_rockman/raw/refs/heads/main/downloads/SkyRelay-Blue.zip) · [冶煉爐近景](docs/portrait.png) · [凍土站近景](docs/snow.png) · [輸電塔近景](docs/storm.png) · [重砲實機畫面](docs/plasma.png)
+
+建議先到主選單的 **操作與設定**，按「試聽砲擊」或「試聽配音」。每按一次「試聽配音」會輪換下一位角色的出擊台詞。音效音量預設 80%，配音語速預設 0.95 倍，可在 0.90 至 1.10 倍之間調整。瀏覽器會記住設定，匯入存檔時保留本機偏好。
+
+- **角色近景**　遊戲依裝甲材質調整金屬反光和表面紋理。出擊與個人結局使用臉部補光、呼吸、轉頭及隨語音起伏的下顎動作。這些處理套用於遊戲內的即時骨架，獨立展示間維持原版本。
+- **戰鬥動作**　跑動時肩膀隨步伐扭轉，落地時屈膝，重砲和左右手連射各有後座動作。五連斬加快刀刃接觸目標前的動作，收勢減速。命中時間、傷害和碰撞範圍沿用第七階段。
+- **關卡與特效**　十關都有隨鏡頭移動的遠景和環境粒子。試試第 2 關的爐火、第 4 關的飛雪及第 6 關的暴雨。重砲、特武、第五斬、弱點擊破和爆炸都會產生向外擴散的衝擊波。
+- **音訊**　瀏覽器支援 Web Audio 時，配音會套用等化和動態壓縮，說話期間自動降低戰鬥音效。調整了砲擊、雙槍、第五斬、命中與爆炸的聲音，並加入重落地音效。
+- **相容模式**　更新角色圖集，保留環境粒子、衝擊波與音訊設定。臉部動作、動態反光和即時骨架需要 WebGL 2。
+
 ## 第七階段｜戰鬥難度與首領弱點
 
 [下載遊戲 ZIP](https://github.com/a74159753a/3D_rockman/raw/refs/heads/main/downloads/SkyRelay-Blue.zip) · [查看首領預警畫面](docs/telegraph.png)
@@ -136,7 +148,7 @@
 
 在「劇情紀錄」按「朗讀序章」。出擊、抵達首領、最終戰換階段和通關時，鏡頭會切換到即時 3D 過場。演出期間戰鬥暫停，按「下一句」可提前換到下一段。暫停選單可以分開開關音效和配音。
 
-三名調查員採用露臉機械裝甲造型，藍甲以玩家提供的圖片為參考，另兩套為原創設計。臉部使用生成式圖像製成貼圖。39 段華語配音使用 [sherpa-onnx 的 VITS AISHELL-3 模型](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models) 合成，包含三種出擊與結局台詞。離線版已內嵌所有語音。過場使用攝影機運動和角色動作，尚未製作逐字嘴型。
+三名調查員採用露臉機械裝甲造型，藍甲以玩家提供的圖片為參考，另兩套為原創設計。臉部使用生成式圖像製成貼圖。39 段華語配音使用 [sherpa-onnx 的 VITS AISHELL-3 模型](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models) 合成，包含三種出擊與結局台詞。離線版已內嵌所有語音。六段角色近景依實際播放時間驅動下顎，尚未製作逐音素嘴型。
 
 ## 戰役路線
 
@@ -190,6 +202,8 @@ npm run dev
 - `src/rig.js` 載入所選角色，混合跑跳、衝刺和武器動作。模型讀取失敗時使用 `src/pilot.js` 的輕量角色。`src/models.js` 建立 3D 場景、雜兵和首領。
 - `src/canvasView.js` 負責相容模式。修改角色或敵人模型後，可先執行 `npm run dev`，再用已安裝 Playwright 與 Chromium 的 Python 執行 `python3 tools/characters/bake_atlas.py http://localhost:5173/` 重建 `public/battle.webp`。連接埠依 Vite 輸出調整。
 - `src/view.js` 管理相機與繪製，`src/sky.js` 讀取靜態遠景貼圖，`src/lighting.js` 和 `src/effects.js` 處理材質、光影和戰鬥特效。
+- `src/surface.js` 管理遊戲內裝甲與下顎變形。更換出擊或結局配音後，使用已安裝 FFmpeg 的環境執行 `python3 tools/bake_dialogue.py`，重建每秒 25 筆的 `src/dialogue.json`。
+- `src/atmosphere.js` 提供 WebGL 和 Canvas 共用的環境粒子軌跡與衝擊波參數。
 - `src/main.js` 處理鍵盤、觸控及遊戲迴圈。audio.js 合成音效，cinema.js 排定過場與播放配音。介面使用 Rajdhani 和 Noto Sans TC。
 - `npm test` 執行邏輯測試，含三名角色在十關中分別走主線及密室路線，以模擬輸入收齊晶片並通關。
 - `npm run build` 建置靜態網站，可用 `npm run preview` 檢查。

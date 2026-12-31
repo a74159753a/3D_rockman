@@ -206,6 +206,7 @@ export function tick(g, keys, emit = () => {}) {
       if (prevX >= b + 0.22 && p.x < b + 0.22) p.x = b + 0.22
     }
     if (p.x >= a - 0.18 && p.x <= b + 0.18 && prevY >= h && p.y <= h && p.vy <= 0) {
+      if (p.vy < -7) emit('land', p.x, h, p.dir)
       p.ground = true
       p.y = h
       p.vy = 0

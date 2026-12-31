@@ -19,7 +19,40 @@ def exercise(chromium, html, webgl):
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.on('request', lambda r: errors.append(r.url[:120]) if r.url.startswith('http') else None)
     page.set_default_timeout(60000)
+    # Verify real decoded signal, including audio embedded as data URLs.
+    page.evaluate("""() => {
+      window.Audio = class extends Audio {
+        constructor() {super(); window.dialogue = this}
+      }
+      const connect = AudioNode.prototype.connect
+      AudioNode.prototype.connect = function(node,...args) {
+        if (node instanceof AudioDestinationNode && this instanceof DynamicsCompressorNode) {
+          const meter = this.context.createAnalyser()
+          connect.call(this, meter)
+          const samples = new Float32Array(meter.fftSize)
+          window.hasSignal = () => {
+            meter.getFloatTimeDomainData(samples)
+            return samples.some(v=>Math.abs(v)>.001)
+          }
+        }
+        return connect.call(this,node,...args)
+      }
+    }""")
     page.set_content(html)
+    page.click('[data-options]')
+    page.locator('#voice-rate').press('ArrowRight')
+    page.locator('#fx-volume').press('ArrowLeft')
+    assert page.inner_text('#rate-value') == '1.00×'
+    assert page.inner_text('#fx-value') == '75%'
+    if webgl:
+        page.click('#sample-sound')
+        page.click('#sample-voice')
+        page.wait_for_function('window.hasSignal?.() && dialogue.currentTime > .1')
+        page.click('#options [data-voice]')
+        assert page.locator('#sample-voice').is_disabled()
+        page.click('#options [data-voice]')
+    page.keyboard.press('Escape')
+    assert page.evaluate('dialogue.paused')
     page.locator('#enter').click()
     page.click('[data-difficulty=hard]')
     if not webgl:
@@ -85,6 +118,7 @@ def exercise(chromium, html, webgl):
             page.click('#export')
         save = json.loads(event.value.path().read_text())
         assert save['data']['unit'] == 2
+        assert save['data']['delivery'] == 1 and save['data']['effectsVolume'] == .75
         assert save['data']['difficulty'] == 'hard'
         # Check imported saves with missing preferences and upgrade allocations.
         del save['data']['difficulty'], save['data']['times']

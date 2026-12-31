@@ -1,3 +1,4 @@
+import { atmosphere } from './atmosphere.js'
 import { warningView } from './telegraph.js'
 import { routeView } from './routeView.js'
 import { castingPose } from './weapons.js'
@@ -39,7 +40,8 @@ export function makeView(canvas, game, rig, context) {
   const hazards = hazardView(scene, color)
   if (level) {
     const tint = new T.Color(color)
-    for (const obj of scene.children) if (obj.isDirectionalLight) obj.color.lerp(tint, 0.49)
+    for (const obj of scene.children)
+      if (obj.isDirectionalLight) obj.color.lerp(tint, obj.castShadow ? 0.45 : 0.12)
     for (const [a, b, h] of platforms) {
       box(scene, color, (a + b) / 2, h - 0.29, 1.5, b - a - 0.63, 0.056, 0.03, true)
     }
@@ -74,22 +76,9 @@ export function makeView(canvas, game, rig, context) {
     if (!level && o.userData.kind !== 1)
       for (const s of [-1, 1]) flare(o, s * 0.65, -0.176, 0.03, 0.36, 0xff7024, 0.9)
   }
-  const dust = new T.BufferGeometry()
-  const points = []
-  for (let i = 0; i < 420; i++)
-    points.push(Math.random() * 110 - 6, Math.random() * 12 - 5, Math.random() * 7 - 5)
-  dust.setAttribute('position', new T.Float32BufferAttribute(points, 3))
-  const motes = new T.Points(
-    dust,
-    new T.PointsMaterial({
-      color: 0xfff9b3,
-      size: 0.045,
-      transparent: true,
-      opacity: 0.75,
-      blending: T.AdditiveBlending,
-    }),
-  )
-  scene.add(motes)
+  const weather = atmosphere(scene, level)
+  const keyLight = new T.PointLight(0xffe4ce, 0, 4)
+  scene.add(keyLight)
   let width, height, cx, cy
   function resize() {
     camera.aspect = innerWidth / innerHeight
@@ -131,22 +120,26 @@ export function makeView(canvas, game, rig, context) {
     )
     camera.rotation.set(-0.151, 0, 0)
     if (shot) {
-      const u = shot.progress,
+      const u = T.MathUtils.smootherstep(shot.progress, 0, 1),
         boss = shot.angle === 'boss'
       const wide = shot.angle === 'wide',
         close = shot.angle === 'close'
       const x = boss ? g.boss.x : p.x,
-        y = boss ? g.boss.y : p.y + (close ? 1.38 : 1.04)
+        y = boss ? g.boss.y : p.y + (close ? 1.55 + u * 0.105 : 1.04)
       const span = boss
         ? Math.max(8 - u * 2, 6.5 / camera.aspect)
         : wide
           ? 5 + u * 4
           : close
-            ? Math.max(2.15 - u * 0.63, 1.18 / camera.aspect)
+            ? Math.max(1.42 - u * 0.37, 0.84 / camera.aspect)
             : 4.8 - u * 2.4
       const d = (span / Math.tan((camera.fov * Math.PI) / 360)) * 0.5
-      const angle = boss ? -0.5 + u * 0.52 : wide ? 0.28 - u * 0.29 : p.dir * (0.62 - u * 0.36)
-      const focus = x + (wide ? u * width * 0.17 : 0)
+      const angle = boss
+        ? -0.5 + u * 0.52
+        : wide
+          ? 0.28 - u * 0.29
+          : p.dir * (close ? 0.86 - u * 0.34 : 0.62 - u * 0.36)
+      const focus = x + (wide ? u * width * 0.17 : close ? p.dir * 0.16 : 0)
       camera.position.set(
         focus + d * Math.sin(angle),
         y + d * (wide ? 0.18 : 0.014),
@@ -154,23 +147,33 @@ export function makeView(canvas, game, rig, context) {
       )
       camera.lookAt(focus, y - span * 0.045, 0)
     }
-    motes.position.set(Math.sin(t * 0.6) * 1.3, Math.sin(t) * 0.47, 0)
+    fit(cx, cy)
+    weather(cx, t, g.route.active, shot?.angle === 'close')
+    const portrait = shot?.angle === 'close'
+    keyLight.position.set(p.x + p.dir * 1.05, p.y + 2.03, 1.23)
+    keyLight.intensity = portrait ? 5.8 : 0
     track(p.x)
     for (const drawBoss of bosses) drawBoss(g.boss, t, Math.sign(p.x - g.boss.x))
     hazards(g.hazards, t)
     warnings(g)
     hero(
       shot && shot.angle !== 'boss'
-        ? { ...p, shot: 0, charge: 0, dash: 0, ground: true, immune: 0 }
+        ? { ...p, combo: 0, shot: 0, charge: 0, dash: 0, ground: true, immune: 0 }
         : castingPose(g),
       t,
       run && !shot,
+      shot,
     )
     const floor = (g.route.active ? g.route.platforms : platforms).find(
       ([a, b, h]) => a <= p.x && b >= p.x && p.y >= h,
     )
     shadow.visible = !!floor
-    if (floor) shadow.position.set(p.x, floor[2] + 0.012, 0)
+    if (floor) {
+      const altitude = p.y - floor[2]
+      shadow.position.set(p.x, floor[2] + 0.012, 0)
+      shadow.material.opacity = 0.44 / (1 + altitude * 1.7)
+      shadow.scale.set(0.53 + altitude * 0.09, 0.26 + altitude * 0.06, 1)
+    }
     if (p.dash && dt && !shot) effect('jet', p.x - p.dashDir * 0.55, p.y + 0.35, p.dashDir)
     rotors.forEach((r, i) => (r.rotation.z = i * 1.6 + t * (0.39 + (i % 3) * 0.07)))
     gems.forEach((obj, i) => {
@@ -216,7 +219,7 @@ export function makeView(canvas, game, rig, context) {
       if (node.skeleton) resources.add(node.skeleton)
       if (node.material) {
         resources.add(node.material)
-        if (node.material.map) resources.add(node.material.map)
+        for (const value of Object.values(node.material)) if (value?.isTexture) resources.add(value)
       }
     })
     resources.forEach((r) => r.dispose())

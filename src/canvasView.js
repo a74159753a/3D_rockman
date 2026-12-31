@@ -1,3 +1,4 @@
+import { front, impact, weather } from './atmosphere.js'
 import { traces } from './telegraph.js'
 import { drawRoute } from './routeView.js'
 import { stages } from './campaign.js'
@@ -36,9 +37,23 @@ export async function canvasView(canvas, game) {
   sheet.src = '/battle.webp'
   sky.src = skies[Number(level > 0)]
   await Promise.all([sheet.decode(), sky.decode()])
-  const sparks = []
+  const sparks = [],
+    rings = []
+  const climate = weather(level)
+  function streak(x, y, z, vx, vy, width) {
+    ctx.beginPath()
+    ctx.moveTo(x, -y)
+    ctx.lineTo(x + vx, -y - vy)
+    ctx.lineWidth = width
+    ctx.stroke()
+  }
   let lastGame
-  function effect(type, x, y) {
+  function effect(type, x, y, dir, detail) {
+    const shock = impact(type, detail)
+    if (shock) {
+      const [color, r, duration] = shock
+      rings.push({ x, y, color, r, duration, age: 0, aspect: type === 'cannon' ? 0.42 : 1 })
+    }
     const large = type === 'special' || type === 'explode' || type === 'cannon'
     const color =
       type === 'special'
@@ -123,7 +138,7 @@ export async function canvasView(canvas, game) {
   }
   function draw(g, t, dt, running, shot) {
     if (g !== lastGame) {
-      sparks.length = 0
+      sparks.length = rings.length = 0
       lastGame = g
     }
     const p = g.hero,
@@ -138,13 +153,13 @@ export async function canvasView(canvas, game) {
     const cells = level ? 3 : 1
     const cw = sky.width / cells,
       ch = sky.height / cells
-    const fit = Math.max(w / cw, h / ch)
+    const fit = Math.max(w / cw, h / ch) * 1.08
     const col = level ? (level - 1) % 3 : 0,
       row = level ? Math.floor((level - 1) / 3) : 0
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.drawImage(
       sky,
-      cw * (col + 0.5) - w / fit / 2,
+      cw * (col + 0.5 + 0.06 * (clamp(p.x / 92, 0, 1) - 0.5)) - w / fit / 2,
       ch * (row + 0.5) - h / fit / 2,
       w / fit,
       h / fit,
@@ -168,6 +183,14 @@ export async function canvasView(canvas, game) {
     }
     const scale = h / span
     ctx.setTransform(scale, 0, 0, scale, w / 2 - cx * scale, h / 2 + cy * scale)
+    if (!g.route.active) {
+      ctx.save()
+      ctx.lineCap = 'round'
+      ctx.strokeStyle = climate.color
+      ctx.globalAlpha = climate.opacity
+      climate.each(cx, t, streak)
+      ctx.restore()
+    }
     const outside = (x, r = 2) => Math.abs(x - cx) > (w / scale) * 0.5 + r
     if (!level && !g.route.active) {
       for (let i = 0; i < 5; i++) {
@@ -285,6 +308,26 @@ export async function canvasView(canvas, game) {
       oval(0, 0, r * 0.76, r * 0.76, 'white')
       ctx.restore()
     }
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const a = rings[i]
+      a.age += dt
+      if (a.age >= a.duration) {
+        rings.splice(i, 1)
+        continue
+      }
+      const { scale, alpha } = front(a.age, a.duration)
+      ctx.save()
+      ctx.strokeStyle = a.color
+      ctx.globalAlpha = alpha
+      ctx.lineWidth = 0.034
+      for (const factor of [1, 0.7]) {
+        const r = factor * a.r * scale
+        ctx.beginPath()
+        ctx.ellipse(a.x, -a.y, r * a.aspect, r, 0, 0, Math.PI * 2)
+        ctx.stroke()
+      }
+      ctx.restore()
+    }
     for (let i = sparks.length - 1; i >= 0; i--) {
       const s = sparks[i]
       s.life -= dt
@@ -292,6 +335,7 @@ export async function canvasView(canvas, game) {
         sparks.splice(i, 1)
         continue
       }
+      s.vy -= 12 * dt
       s.x += s.vx * dt
       s.y += s.vy * dt
       rect(s.x, -s.y, 0.03 + s.life * 0.28, 0.045, s.color)
@@ -301,7 +345,7 @@ export async function canvasView(canvas, game) {
     draw,
     effect,
     dispose() {
-      sparks.length = 0
+      sparks.length = rings.length = 0
     },
   }
 }
