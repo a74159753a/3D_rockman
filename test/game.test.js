@@ -1,3 +1,4 @@
+import { routeAction } from '../src/exploration.js'
 import { unlocked, stages, pilots } from '../src/campaign.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -123,31 +124,49 @@ test('arena retry restores health but resets the final boss to phase one', () =>
 
 for (const [level, s] of stages.entries()) {
   for (const [unit, pilot] of pilots.entries()) {
-    test(
-      s.name + ' / ' + pilot.name + ' reaches the arena and defeats every form with player inputs',
-      () => {
-        const g = start(level, unit)
-        const forms = new Set()
-        for (let n = 0; g.mode === 'playing' && n < 6500; n++) {
-          const { hero: p, boss: b } = g
-          if (b.active) forms.add(b.phase)
-          const dx = b.x - p.x
-          const edge = g.platforms[g.checkpoint][1]
-          const jump = p.ground && (b.active ? b.y - b.h > 2.3 || b.rush > 0 : p.x >= edge - 0.8)
-          const distance = unit === 1 ? 1.87 : 5
-          const move = !b.active
-            ? 1
-            : Math.abs(dx) > distance || p.dir !== Math.sign(dx)
-              ? Math.sign(dx)
-              : 0
-          tick(g, { right: move === 1, left: move === -1, fire: unit !== 0 || n % 100 < 98, jump })
-        }
-        assert.equal(g.mode, 'won')
-        assert.ok(g.shards.every((s) => s.taken))
-        assert.deepEqual([...forms], level === 9 ? [0, 1, 2] : [0])
-        assert.equal(g.boss.hp, 0)
-      },
-    )
+    for (const explore of [false, true])
+      test(
+        s.name +
+          ' / ' +
+          pilot.name +
+          (explore ? ' via the hidden wing' : ' via the main path') +
+          ' defeats every form with player inputs',
+        () => {
+          const g = start(level, unit)
+          const forms = new Set()
+          for (let n = 0; g.mode === 'playing' && n < 6500; n++) {
+            const { hero: p, boss: b } = g
+            if (explore && (g.route.active || routeAction(g) === 'enter')) {
+              const action = routeAction(g)
+              const end = g.route.platforms[g.route.ride]?.[1]
+              // Low gravity needs an earlier takeoff to avoid overshooting.
+              tick(g, {
+                right: g.route.active,
+                jump: g.route.active && p.ground && p.x > end - (level === 8 ? 2 : 0.4),
+                interact: !!action && action !== 'exit',
+              })
+              continue
+            }
+            if (b.active) forms.add(b.phase)
+            const dx = b.x - p.x
+            const edge = g.platforms[g.checkpoint][1]
+            const jump = p.ground && (b.active ? b.y - b.h > 2.3 || b.rush > 0 : p.x >= edge - 0.8)
+            const distance = unit === 1 ? 1.87 : 5
+            const move = !b.active
+              ? 1
+              : Math.abs(dx) > distance || p.dir !== Math.sign(dx)
+                ? Math.sign(dx)
+                : 0
+            tick(g, { right: move === 1, left: move === -1, fire: unit !== 0 || n % 100 < 98, jump })
+          }
+          assert.equal(g.mode, 'won')
+          assert.ok(g.route.saved)
+          assert.equal(g.route.cleared, explore)
+          assert.ok(g.shards.every((s) => s.taken))
+          assert.deepEqual([...forms], level === 9 ? [0, 1, 2] : [0])
+          assert.equal(g.boss.hp, 0)
+        },
+      )
   }
 }
 

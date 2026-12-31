@@ -1,7 +1,7 @@
 import { workshop } from './workshop.js'
 import { loadout } from './training.js'
 import { base } from './base.js'
-import { cores, saveArena, persist, completeMission } from './progress.js'
+import { cores, saveRelay, saveArena, persist, completeMission } from './progress.js'
 import { pilots, stages, prologue, unlocked, fieldNotes, transmissions, finalComms } from './campaign.js'
 import { skies } from './sky.js'
 
@@ -21,6 +21,10 @@ export function hangar(data, deploy) {
   function complete(game) {
     const message = completeMission(data, game)
     return save() ? message : message + '\n瀏覽器無法儲存進度，請匯出存檔。'
+  }
+  function relay(game) {
+    const result = saveRelay(data, game)
+    return save() ? result : result + '　離開前請匯出存檔'
   }
   function arena(game) {
     saveArena(data, game)
@@ -101,6 +105,9 @@ export function hangar(data, deploy) {
     $('#enemy').textContent = (level === 8 ? '小王' : 'BOSS') + '　' + s.boss
     $('#dispatch').textContent = s.intro
     $('#rule').textContent = s.rule
+    $('#expedition').textContent = data.relics.includes(level)
+      ? '◆ 已取得記憶片'
+      : '◇ 中途圓環按 E 探索密室'
     $('#reward').textContent = cores[level]
       ? (cleared.includes(level) ? '已取得　' : '首通獎勵　') + cores[level].name
       : ''
@@ -156,6 +163,7 @@ export function hangar(data, deploy) {
   }
   $('#launch').onclick = (e) => launch(e.currentTarget, false)
   $('#compatible').onclick = (e) => launch(e.currentTarget, true)
+  $('#continue-mid').onclick = (e) => launch(e.currentTarget, data.compatible, data.midpoint)
   $('#continue-arena').onclick = (e) => launch(e.currentTarget, data.compatible, data.checkpoint)
   $('#archive').onclick = () => {
     const { cleared } = data
@@ -192,5 +200,5 @@ export function hangar(data, deploy) {
   }
   open()
   $('#hangar').hidden = true
-  return { open, complete, showError, arena, showRecords: menu.showRecords }
+  return { open, complete, showError, relay, arena, showRecords: menu.showRecords }
 }

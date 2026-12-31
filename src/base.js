@@ -1,6 +1,7 @@
 import { chipTotal } from './training.js'
 import { pilots, stages, unlocked } from './campaign.js'
-import { cores, backup, restore, clock } from './progress.js'
+import { routes } from './exploration.js'
+import { equipment as cores, backup, restore, clock } from './progress.js'
 import { setVoice } from './cinema.js'
 import { skies } from './sky.js'
 
@@ -16,14 +17,27 @@ export function base(data, save, refresh) {
     $('#enter').textContent =
       data.cleared.length === 10
         ? '重遊戰役'
-        : data.checkpoint || data.cleared.length
+        : data.checkpoint || data.midpoint || data.cleared.length
           ? '繼續戰役'
           : '開始戰役'
     $('#title-progress').textContent = data.checkpoint
       ? '首領存檔　' + stages[data.checkpoint.level].name
-      : '任務進度　' + String(data.cleared.length).padStart(2, '0') + ' / 10'
+      : data.midpoint
+        ? '中途存檔　' + stages[data.midpoint.level].name
+        : '任務進度　' + String(data.cleared.length).padStart(2, '0') + ' / 10'
     $('#equipment').textContent =
       '核心　' + (cores.find((c) => c.id === data.core)?.name ?? '未裝備') + '　›'
+    const m = data.midpoint
+    $('#mid-banner').hidden = !m
+    if (m)
+      $('#mid-banner span').textContent =
+        '中途存檔　' +
+        stages[m.level].name +
+        '　／　' +
+        pilots[m.unit].name +
+        '　／　' +
+        clock(m.seconds) +
+        (m.cleared ? '　◆ 密室已完成' : '')
     $('#arena-banner').hidden = !data.checkpoint
     if (data.checkpoint) {
       const c = data.checkpoint
@@ -82,14 +96,12 @@ export function base(data, save, refresh) {
     grid.replaceChildren()
     for (const [i, core] of cores.entries()) {
       const b = document.createElement('button')
-      b.disabled = !data.cleared.includes(i)
+      b.disabled = core.count ? data.relics.length < core.count : !data.cleared.includes(i)
       b.setAttribute('aria-pressed', core.id === data.core)
-      b.style.setProperty('--tint', stages[i].color)
+      b.style.setProperty('--tint', core.count ? '#ffcf76' : stages[i].color)
       b.innerHTML =
         '<span>' +
-        pad(i) +
-        '　' +
-        stages[i].name +
+        (core.count ? '探索　' + core.count + ' 枚記憶片' : pad(i) + '　' + stages[i].name) +
         '</span><strong>' +
         core.name +
         '</strong><span>' +
@@ -100,6 +112,10 @@ export function base(data, save, refresh) {
       b.onclick = () => equip(core.id)
       grid.append(b)
     }
+    $('#core-progress').textContent =
+      '已回收 ' +
+      data.relics.length +
+      ' / 10 枚記憶片。首通主關或收集記憶片可取得核心，每次出擊可裝備一枚。'
     $('#unequip').disabled = !data.core
     $('#cores').showModal()
     $('#cores').scrollTop = 0
@@ -114,7 +130,9 @@ export function base(data, save, refresh) {
       data.cleared.length +
       ' / 10　　晶片 ' +
       total +
-      ' / 180'
+      ' / 180　　記憶片 ' +
+      data.relics.length +
+      ' / 10'
     $('#scores').replaceChildren()
     stages.forEach((s, i) => {
       const r = data.records[i]
@@ -123,6 +141,7 @@ export function base(data, save, refresh) {
         pad(i) + '　' + (unlocked(i, data.cleared) ? s.name : '隱藏任務'),
         r ? clock(r.seconds) : data.cleared.includes(i) ? '已完成' : '—',
         r ? r.chips + ' / 18' : '—',
+        data.relics.includes(i) ? '◆' : '—',
       ]) {
         const cell = document.createElement('td')
         cell.textContent = v
@@ -130,6 +149,10 @@ export function base(data, save, refresh) {
       }
       $('#scores').append(tr)
     })
+    $('#memories').hidden = !data.relics.length
+    $('#memories p').textContent = data.relics
+      .map((i) => pad(i) + '　' + routes[i].name + '　' + routes[i].note)
+      .join('\n')
     $('#endings').textContent = data.cleared.includes(9)
       ? pilots
           .map((p, i) => p.name + '　' + (data.endings.includes(i) ? p.line : '尚未取得結局'))
@@ -139,7 +162,7 @@ export function base(data, save, refresh) {
   function showRecords() {
     records()
     $('#save-status').textContent =
-      '更新遊戲前可先匯出存檔。匯入會合併通關紀錄並保留較佳成績，優先保留目前的首領存檔與已配點的角色設定。'
+      '更新遊戲前可先匯出存檔。匯入會合併通關紀錄並保留較佳成績，優先保留目前的中途、首領存檔與已配點的角色設定。'
     $('#records').showModal()
     $('#records').scrollTop = 0
   }

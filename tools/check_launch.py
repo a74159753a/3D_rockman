@@ -88,6 +88,9 @@ def exercise(chromium, html, webgl):
         save['data'].update(cleared=list(range(9)), checkpoint={
             'level': 9, 'unit': 2, 'seconds': 20, 'chips': [0, 2, 3], 'core': 'tide',
         })
+        save['data']['midpoint'] = {
+            'level': 1, 'unit': 0, 'seconds': 9, 'chips': [0, 1], 'core': 'wind',
+        }
         page.set_input_files('#save-file', {
             'name': 'test.json', 'mimeType': 'application/json', 'buffer': json.dumps(save).encode(),
         })
@@ -99,6 +102,14 @@ def exercise(chromium, html, webgl):
             row.locator('button').last.click()
         assert '已啟用' in page.inner_text('#passive-name')
         page.click('#apply')
+        page.click('#continue-mid')
+        page.locator('#interact', has_text='進入密室').click()
+        page.locator('#route-status', has_text='冷卻水道').wait_for()
+        page.keyboard.press('e')
+        page.locator('#interact', has_text='進入密室').wait_for()
+        assert page.inner_text('#total') == '02'
+        page.keyboard.press('Escape')
+        page.click('#select')
         page.click('#continue-arena')
         page.click('#skip')
         page.locator('#boss', has_text='1 / 3').wait_for()

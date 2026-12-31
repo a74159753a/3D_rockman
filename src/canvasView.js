@@ -1,3 +1,4 @@
+import { drawRoute } from './routeView.js'
 import { stages } from './campaign.js'
 import { skies } from './sky.js'
 import { cuts, castingPose } from './weapons.js'
@@ -167,7 +168,7 @@ export async function canvasView(canvas, game) {
     const scale = h / span
     ctx.setTransform(scale, 0, 0, scale, w / 2 - cx * scale, h / 2 + cy * scale)
     const outside = (x, r = 2) => Math.abs(x - cx) > (w / scale) * 0.5 + r
-    if (!level) {
+    if (!level && !g.route.active) {
       for (let i = 0; i < 5; i++) {
         const x = i * 6 + 1 + (cx - 10) * 0.75,
           y = -3.1 + 0.72 * sin(i * 3)
@@ -194,6 +195,7 @@ export async function canvasView(canvas, game) {
       deck(a, end - a, -y, i)
       if (p.x >= a && p.x <= end && p.y >= y) oval(p.x, -y, 0.48, 0.064, '#061322aa')
     })
+    drawRoute(ctx, g, t, tint, rect, glow, deck)
     for (const s of g.shards) {
       if (s.taken || outside(s.x)) continue
       ctx.save()

@@ -1,3 +1,13 @@
+import {
+  createRoute,
+  origin,
+  relayIndex,
+  reachRelay,
+  routeAction,
+  interact,
+  moveLifts,
+  relocate,
+} from './exploration.js'
 import { stats } from './training.js'
 import { attack, specialAttack } from './weapons.js'
 import { layout } from './campaign.js'
@@ -41,7 +51,9 @@ export function createGame(level = 0, pilot = 0, core = null, build = stats(pilo
   return {
     mode: 'ready',
     core,
+    route: createRoute(level),
     build,
+    specialDelay: build.delay * (core === 'flux' ? 0.5 : 1),
     dashDelay: core === 'wind' ? 0.5 : dashDelay,
     level,
     pilot,
@@ -75,6 +87,7 @@ export function createGame(level = 0, pilot = 0, core = null, build = stats(pilo
       vy: 0,
       ground: true,
       hp: maxHP,
+      repair: core === 'medic',
       shield: core === 'tide',
       immune: 0,
       buffer: 0,
@@ -101,7 +114,15 @@ export function createGame(level = 0, pilot = 0, core = null, build = stats(pilo
 export function tick(g, keys, emit = () => {}) {
   if (g.mode !== 'playing') return
   g.time += step
-  const { hero: p, platforms, level, pilot } = g
+  const { hero: p, level, pilot, route: r } = g
+  if (keys.interact) {
+    const inside = r.active
+    interact(g, emit)
+    if (inside !== r.active) return
+  }
+  if (r.active) moveLifts(g, step)
+  const platforms = r.active ? r.platforms : g.platforms
+  const field = !g.boss.active && !r.active && !r.cleared
   const axis = Number(!!keys.right) - Number(!!keys.left)
   for (const key of [
     'immune',
@@ -118,19 +139,23 @@ export function tick(g, keys, emit = () => {}) {
   if (p.ground) {
     p.grace = 0.095
     p.extra = true
+    p.bonusJumps = Number(g.core === 'wings') + Number(level === 8 && r.cleared)
     p.hover = pilot === 2 && g.build.passive ? 1.25 : 0.75
   }
   if (keys.jump) p.buffer = 0.13
   if (axis && !p.dash) p.dir = axis
   if (keys.dash && !p.cooldown) {
     p.dashDir = p.dir
-    p.dash = 0.16
+    p.dash = g.core === 'stride' ? 0.22 : 0.16
     p.cooldown = g.dashDelay
     p.vy = 0
     emit('dash', p.x, p.y + 0.55)
   }
-  if (p.buffer && (p.grace || (pilot === 1 && p.extra))) {
-    if (!p.grace) p.extra = false
+  if (p.buffer && (p.grace || (pilot === 1 && p.extra) || p.bonusJumps)) {
+    if (!p.grace) {
+      if (pilot === 1 && p.extra) p.extra = false
+      else p.bonusJumps--
+    }
     p.vy = 12.8
     p.grace = p.buffer = p.dash = 0
     emit('jump', p.x, p.y)
@@ -139,16 +164,21 @@ export function tick(g, keys, emit = () => {}) {
   if (keys.special) specialAttack(g, keys, emit)
   attack(g, keys, step, emit)
   if (g.mode !== 'playing') return
-  const ice = level === 3 && !g.boss.active
+  // Let players read the relay prompt without drifting off the deck.
+  const atRelay = !axis && routeAction(g) === 'enter'
+  if (atRelay) p.vx = 0
+  const ice = level === 3 && field
   p.vx = ice ? p.vx + clamp(axis * 6.3 - p.vx, -26 * step, 26 * step) : axis * 6.3
   let vx = p.dash ? p.dashDir * 17 : p.vx
-  if (!g.boss.active && !p.dash) {
+  if (field && !p.dash && !atRelay) {
     if (level === 0 && !p.ground) vx += 0.55
     if (level === 2) vx -= Math.max(0, Math.sin(g.time * 2.4)) * 1.1
     if (level === 6 && p.ground) vx += g.checkpoint % 2 ? 1.08 : -1.08
   }
   const prevX = p.x
-  p.x = clamp(p.x + vx * step, g.boss.active ? g.boss.left + 0.42 : 0, g.boss.right - 0.42)
+  p.x = r.active
+    ? clamp(p.x + vx * step, origin + 0.4, origin + (r.online ? 33.6 : 18.6))
+    : clamp(p.x + vx * step, g.boss.active ? g.boss.left + 0.42 : 0, g.boss.right - 0.42)
   p.run += Math.abs(vx) * step * 2.6
   const prevY = p.y
   if (!p.dash) {
@@ -161,7 +191,7 @@ export function tick(g, keys, emit = () => {}) {
   p.ground = false
   for (const [i, [a, b, h]] of platforms.entries()) {
     // A low dash cannot tunnel through the edge of a taller platform.
-    if (prevY < h) {
+    if (!r.active && prevY < h) {
       if (prevX <= a - 0.22 && p.x > a - 0.22) p.x = a - 0.22
       if (prevX >= b + 0.22 && p.x < b + 0.22) p.x = b + 0.22
     }
@@ -169,13 +199,20 @@ export function tick(g, keys, emit = () => {}) {
       p.ground = true
       p.y = h
       p.vy = 0
-      if (i > g.checkpoint) g.checkpoint = i
+      if (r.active) r.ride = i
+      else if (i > g.checkpoint) {
+        g.checkpoint = i
+        if (i === relayIndex) {
+          reachRelay(g)
+          emit('relay', p.x, p.y + 1)
+        }
+      }
       break
     }
   }
 
   function hurt(fall = false) {
-    if (!fall && (p.immune || p.dash)) return
+    if (!fall && (p.immune || p.dash || atRelay)) return
     p.immune = g.core === 'arc' ? 1.8 : 1.25
     if (!fall && p.shield) {
       p.shield = false
@@ -183,6 +220,11 @@ export function tick(g, keys, emit = () => {}) {
       return
     }
     p.hp = Math.max(0, p.hp - (fall && g.core !== 'anchor' ? 2 : 1))
+    if (p.hp > 0 && p.hp <= 2 && p.repair) {
+      p.hp += 3
+      p.repair = false
+      emit('collect', p.x, p.y + 1)
+    }
     if (fall) {
       const [a, , h] = platforms[g.checkpoint]
       p.x = g.checkpoint ? a + 1 : 4
@@ -193,10 +235,25 @@ export function tick(g, keys, emit = () => {}) {
     emit('hurt', p.x, p.y + 1)
     if (!p.hp) g.mode = 'lost'
   }
+  if (r.active) {
+    if (p.y < -4) {
+      const restore = r.online ? 2 : 0
+      relocate(g, platforms[restore])
+      r.ride = restore
+      emit('dash', p.x, p.y)
+    }
+    for (const b of g.bullets) {
+      b.x += b.vx * step
+      b.y += b.vy * step
+      b.life -= step
+    }
+    g.bullets = g.bullets.filter((b) => b.life > 0)
+    return
+  }
   if (p.y < -4) hurt(true)
   if (!p.hp) return
   updateBoss(g, step, hurt)
-  updateHazards(g, step, hurt)
+  if (field) updateHazards(g, step, hurt)
   if (!p.hp) return
   for (const s of g.shards) {
     if (
@@ -315,6 +372,7 @@ export function tick(g, keys, emit = () => {}) {
 export function retryBoss(previous) {
   const g = createGame(previous.level, previous.pilot, previous.core, previous.build)
   g.time = previous.time
+  g.route.cleared = previous.route.cleared
   g.shards = previous.shards.map((s) => ({ ...s }))
   g.checkpoint = g.platforms.length - 1
   g.hero.x = g.boss.left + 2
@@ -329,5 +387,12 @@ export function resumeArena(checkpoint, build) {
   g.shards.forEach((s, i) => {
     s.taken = checkpoint.chips.includes(i)
   })
+  g.route.cleared = !!checkpoint.cleared
+  if (checkpoint.mid) {
+    g.checkpoint = relayIndex
+    reachRelay(g)
+    relocate(g, g.platforms[relayIndex])
+    return g
+  }
   return retryBoss(g)
 }

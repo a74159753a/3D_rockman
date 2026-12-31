@@ -1,5 +1,6 @@
 // Campaign data survives changes to meshes, renderers and scene objects.
-// IDs follow campaign.js. Only completed main missions grant equipment.
+// IDs follow campaign.js. Equipment can come from missions or exploration.
+import { relicCores } from './exploration.js'
 import { budget, validateTraining, spent } from './training.js'
 import { pilots, stages, unlocked } from './campaign.js'
 
@@ -18,7 +19,9 @@ const legacy = 'skyrelay.echoes.1'
 const positive = (n) => Number.isFinite(n) && n > 0 && n < 1e9
 const validLevel = (i, cleared) => Number.isInteger(i) && unlocked(i, cleared)
 const validUnit = (i) => Number.isInteger(i) && !!pilots[i]
-const owns = (id, cleared) => cores.some((c, i) => c.id === id && cleared.includes(i))
+export const equipment = [...cores, ...relicCores]
+const owns = (id, cleared, relics) =>
+  equipment.some((c, i) => c.id === id && (c.count ? relics.length >= c.count : cleared.includes(i)))
 
 export function normalize(raw = {}) {
   const cleared = []
@@ -31,32 +34,41 @@ export function normalize(raw = {}) {
     if (r && positive(r.seconds) && Number.isInteger(r.chips) && r.chips >= 0 && r.chips <= 18)
       records[i] = { seconds: r.seconds, chips: r.chips }
   }
-  const c = raw.checkpoint
-  let checkpoint = null
-  if (
-    c &&
-    validLevel(c.level, cleared) &&
-    validUnit(c.unit) &&
-    positive(c.seconds) &&
-    Array.isArray(c.chips) &&
-    c.chips.every((i) => Number.isInteger(i) && i >= 0 && i < 18)
-  ) {
-    checkpoint = {
-      level: c.level,
-      unit: c.unit,
-      seconds: c.seconds,
-      chips: [...new Set(c.chips)],
-      core: owns(c.core, cleared) ? c.core : null,
+  const relics = stages.flatMap((_, i) =>
+    Array.isArray(raw.relics) && raw.relics.includes(i) && validLevel(i, cleared) ? [i] : [],
+  )
+  function readSave(c, mid = false) {
+    let checkpoint = null
+    if (
+      c &&
+      validLevel(c.level, cleared) &&
+      validUnit(c.unit) &&
+      positive(c.seconds) &&
+      Array.isArray(c.chips) &&
+      c.chips.every((i) => Number.isInteger(i) && i >= 0 && i < 18)
+    ) {
+      checkpoint = {
+        level: c.level,
+        unit: c.unit,
+        seconds: c.seconds,
+        chips: [...new Set(c.chips)],
+        core: owns(c.core, cleared, relics) ? c.core : null,
+      }
     }
+    if (checkpoint && mid) checkpoint.mid = true
+    if (checkpoint && c.cleared === true && relics.includes(c.level)) checkpoint.cleared = true
+    return checkpoint
   }
   return {
     cleared,
     records,
+    relics,
+    midpoint: readSave(raw.midpoint, true),
     training: validateTraining(raw.training, { cleared, records }),
-    checkpoint,
+    checkpoint: readSave(raw.checkpoint),
     level: validLevel(raw.level, cleared) ? raw.level : 0,
     unit: validUnit(raw.unit) ? raw.unit : 0,
-    core: owns(raw.core, cleared) ? raw.core : null,
+    core: owns(raw.core, cleared, relics) ? raw.core : null,
     endings: cleared.includes(9)
       ? pilots.flatMap((_, i) => (Array.isArray(raw.endings) && raw.endings.includes(i) ? [i] : []))
       : [],
@@ -97,6 +109,8 @@ export function restore(current, text) {
     ...incoming,
     cleared: [...current.cleared, ...incoming.cleared],
     endings: [...current.endings, ...incoming.endings],
+    relics: [...current.relics, ...incoming.relics],
+    midpoint: current.midpoint ?? incoming.midpoint,
     checkpoint: current.checkpoint ?? incoming.checkpoint,
     core: current.core ?? incoming.core,
     sound: current.sound,
@@ -118,15 +132,27 @@ function record(data, i, seconds, chips) {
     chips: Math.max(chips, prev?.chips ?? 0),
   }
 }
-export function saveArena(data, g) {
-  if (!g.boss.active || g.boss.phase !== 0) return
-  data.checkpoint = {
+function snapshot(g) {
+  return {
     level: g.level,
+    cleared: g.route.cleared,
     unit: g.pilot,
     seconds: g.time,
     core: g.core,
     chips: g.shards.flatMap((s, i) => (s.taken ? [i] : [])),
   }
+}
+export function saveArena(data, g) {
+  if (g.boss.active && g.boss.phase === 0) data.checkpoint = snapshot(g)
+}
+export function saveRelay(data, g) {
+  if (!g.route.saved || g.boss.active) return ''
+  data.midpoint = { ...snapshot(g), mid: true }
+  if (!g.route.cleared) return '中途進度已記錄'
+  if (data.relics.includes(g.level)) return '密室已完成'
+  data.relics.push(g.level)
+  const reward = relicCores.find((c) => c.count === data.relics.length)
+  return '記憶片 ' + data.relics.length + ' / 10' + (reward ? '　獲得核心・' + reward.name : '')
 }
 export function completeMission(data, g) {
   if (g.mode !== 'won' || !validLevel(g.level, data.cleared)) return ''
@@ -134,6 +160,7 @@ export function completeMission(data, g) {
   const before = budget(data)
   const fresh = !data.cleared.includes(i)
   if (fresh) data.cleared.push(i)
+  if (data.midpoint?.level === i) data.midpoint = null
   if (data.checkpoint?.level === i) data.checkpoint = null
   if (i === 9 && !data.endings.includes(g.pilot)) data.endings.push(g.pilot)
   record(data, i, g.time, g.shards.filter((s) => s.taken).length)

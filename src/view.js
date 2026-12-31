@@ -1,3 +1,4 @@
+import { routeView } from './routeView.js'
 import { castingPose } from './weapons.js'
 import * as T from 'three'
 import { riggedPilot } from './rig.js'
@@ -30,6 +31,7 @@ export function makeView(canvas, game, rig, context) {
   const { level, platforms } = game
   const color = parseInt(stages[level].color.slice(1), 16)
   const fit = sky(scene, camera, level)
+  const route = routeView(scene, game, color)
   const rotors = level ? [] : windFarm(scene)
   const bosses = Array.from({ length: level === 9 ? 3 : 1 }, (_, i) => guardian(scene, level, color, i))
   const hazards = hazardView(scene, color)
@@ -112,7 +114,8 @@ export function makeView(canvas, game, rig, context) {
       scene.fog.near = depth + 3
       scene.fog.far = depth + 63
     }
-    if (cx === undefined || g.mode === 'ready') {
+    route(g.route, t)
+    if (cx === undefined || Math.abs(tx - cx) > 40 || g.mode === 'ready') {
       cx = tx
       cy = ty
     }
@@ -160,7 +163,9 @@ export function makeView(canvas, game, rig, context) {
       t,
       run && !shot,
     )
-    const floor = platforms.find(([a, b, h]) => a <= p.x && b >= p.x && p.y >= h)
+    const floor = (g.route.active ? g.route.platforms : platforms).find(
+      ([a, b, h]) => a <= p.x && b >= p.x && p.y >= h,
+    )
     shadow.visible = !!floor
     if (floor) shadow.position.set(p.x, floor[2] + 0.012, 0)
     if (p.dash && dt && !shot) effect('jet', p.x - p.dashDir * 0.55, p.y + 0.35, p.dashDir)

@@ -98,7 +98,7 @@ function aimPistols(p, keys) {
 export function specialAttack(g, keys, emit) {
   const { hero: p, pilot, build } = g
   if (!build.unlocked || p.special > 0) return
-  p.special = build.delay
+  p.special = g.specialDelay
   const fan = pilot === 2
   if (fan) aimPistols(p, keys)
   for (const offset of fan ? [-2, -1, 0, 1, 2] : [0]) {
@@ -127,7 +127,7 @@ export function specialAttack(g, keys, emit) {
 export function castingPose(g) {
   const p = g.hero
   if (!p.special || p.shot) return p
-  const remaining = 0.27 - (g.build.delay - p.special)
+  const remaining = 0.27 - (g.specialDelay - p.special)
   if (remaining <= 0) return p
   if (g.pilot === 1) return { ...p, combo: 5, shot: remaining }
   return { ...p, shot: remaining }

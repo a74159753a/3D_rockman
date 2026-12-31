@@ -375,3 +375,78 @@
     top: 7vh;
   }
 }
+
+#mid-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.55em;
+  background: #103441;
+  border-left: 3px solid #64ffff;
+  color: #a3ffff;
+  padding: 0.55em 1em;
+  margin-bottom: 0.9em;
+}
+#continue-mid,
+#interact {
+  color: #021725;
+  background: #76f5ff;
+  padding: 0.6em 1em;
+}
+.reward-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.2em 1em;
+}
+#expedition {
+  font-size: 0.9em;
+  color: #8dffdf;
+}
+#route-hud {
+  position: absolute;
+  bottom: 10%;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  max-width: 95vw;
+  width: max-content;
+}
+#route-status:not(:empty) {
+  padding: 0.52em 1em;
+  border-left: 3px solid #53ffee;
+  background: #041321e8;
+  color: #d4fffb;
+  margin-bottom: 0.5em;
+  font-size: 0.94em;
+}
+#interact {
+  font-size: 1em;
+  letter-spacing: 0.04em;
+  box-shadow: 0 3px 18px #023d46ac;
+}
+#interact:hover {
+  background: white;
+}
+.filming #route-hud {
+  visibility: hidden;
+}
+#memories {
+  background: #091e31;
+  padding: 1em;
+  margin-bottom: 0.75em;
+}
+#memories summary {
+  color: #ffc75a;
+  cursor: pointer;
+}
+#memories p {
+  white-space: pre-line;
+  line-height: 2;
+}
+@media (pointer: coarse), (max-width: 650px) {
+  #route-hud {
+    bottom: calc(6% + 82px);
+  }
+}

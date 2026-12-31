@@ -6,7 +6,8 @@ import './hangar.css'
 import './base.css'
 import './workshop.css'
 import { kits, loadout } from './training.js'
-import { loadProgress, cores, clock } from './progress.js'
+import { routes, routePrompt, leaveRoom } from './exploration.js'
+import { loadProgress, equipment as cores, clock } from './progress.js'
 import { hangar, number, portraits } from './hangar.js'
 import { pilots, stages, forms } from './campaign.js'
 import { createGame, retryBoss, tick, step, resumeArena, maxHP } from './game.js'
@@ -119,9 +120,9 @@ const hub = hangar(data, async ({ level, unit, compatible, status, core, checkpo
   $('#special-meter').style.setProperty('--accent', kits[unit].tint)
   $('#attackHint').textContent = ['長按集氣，放開開砲', '五連斬', '方向鍵瞄準'][unit]
   $('[data-action="fire"]').textContent = unit === 2 ? '拖射' : '攻擊'
-  shownPhase = checkpoint ? 0 : -1
+  shownPhase = next.boss.active ? 0 : -1
   menu('ready')
-  film(game, checkpoint ? 'boss' : 'start', () => menu('ready'))
+  if (!checkpoint?.mid) film(game, checkpoint ? 'boss' : 'start', () => menu('ready'))
 })
 const health = Array.from({ length: maxHP }, () => $('.health').appendChild(document.createElement('i')))
 
@@ -130,6 +131,11 @@ let shownPhase = -1,
   aim,
   notice
 function effect(type, x, y, dir, detail) {
+  if (type === 'relay' || type === 'relic') {
+    game.route.toast = hub.relay(game)
+    game.route.until = game.time + 3
+    return
+  }
   view.effect(type, x, y, dir, detail)
   if (data.sound) sound(type, detail)
 }
@@ -145,16 +151,19 @@ const actions = {
   KeyS: 'down',
   KeyJ: 'fire',
   KeyK: 'special',
+  KeyE: 'interact',
   ShiftLeft: 'dash',
   ShiftRight: 'dash',
 }
 const held = new Map()
 let jump = false,
   dash = false,
+  interact = false,
   special = false,
   fire = false
 function press(code, action) {
   if (!game) return
+  if (action === 'interact' && !routePrompt(game)) return
   if (action === 'special' && !game.build.unlocked) return
   if (action === 'down' && game.pilot !== 2) return
   if (game.mode === 'ready') game.mode = 'playing'
@@ -162,6 +171,7 @@ function press(code, action) {
   enableSound()
   if (action === 'up' && game.pilot !== 2) action = 'jump'
   held.set(code, action)
+  if (action === 'interact') interact = true
   if (action === 'jump') jump = true
   if (action === 'fire') fire = true
   if (action === 'special') special = true
@@ -175,7 +185,7 @@ function menu(mode) {
   }
   drag = aim = null
   $('[data-action="fire"]').style.transform = ''
-  jump = dash = fire = special = false
+  jump = dash = fire = special = interact = false
   document.querySelectorAll('.held').forEach((b) => b.classList.remove('held'))
   game.mode = mode
   $('#cover').hidden = ['ready', 'playing'].includes(mode)
@@ -205,11 +215,17 @@ function menu(mode) {
     mode === 'paused'
       ? pilots[pilot].skill +
         (game.build.unlocked
-          ? '\nK　' + kits[pilot].special + '　／　冷卻 ' + game.build.delay + ' 秒'
+          ? '\nK　' + kits[pilot].special + '　／　冷卻 ' + game.specialDelay + ' 秒'
           : '') +
         (game.build.passive ? '\n' + kits[pilot].passive + '　' + kits[pilot].bonus : '') +
         '\n' +
-        (boss.active ? '首領招式　' + s.attack : s.rule + '\n前往最右端擊破守衛。')
+        (boss.active
+          ? '首領招式　' + s.attack
+          : game.route.active
+            ? '按 E 操作控制台，前往右端回收記憶片。'
+            : game.route.cleared
+              ? '密室完成　' + routes[level].action
+              : s.rule + '\n前往最右端擊破守衛。')
       : mode === 'won'
         ? s.result +
           '\n' +
@@ -217,12 +233,15 @@ function menu(mode) {
           stats +
           (notice ? '\n' + notice : '')
         : stats
+  $('#leave-room').hidden = mode !== 'paused' || !game.route.active
   $('#report').hidden = mode !== 'won' || !final
   $('#resume').hidden = mode !== 'paused'
-  $('#retry').hidden = mode !== 'lost' || !boss.active
+  const canRetry = boss.active || game.route.saved
+  $('#retry').hidden = mode !== 'lost' || !canRetry
+  $('#retry').textContent = boss.active ? '重試首領戰' : '從中途繼續'
   $('#select').textContent = mode === 'won' ? '返回選關　›' : '返回選關'
   $(
-    mode === 'paused' ? '#resume' : mode === 'won' ? '#select' : boss.active ? '#retry' : '#restart',
+    mode === 'paused' ? '#resume' : mode === 'won' ? '#select' : canRetry ? '#retry' : '#restart',
   ).focus()
 }
 let beforePause
@@ -235,14 +254,18 @@ function pause() {
   }
 }
 $('#pause').onclick = $('#resume').onclick = pause
+$('#leave-room').onclick = () => {
+  leaveRoom(game)
+  menu('ready')
+}
 $('#restart').onclick = () => {
   shownPhase = -1
   game = createGame(game.level, game.pilot, game.core, game.build)
   menu('ready')
 }
 $('#retry').onclick = () => {
-  shownPhase = 0
-  game = retryBoss(game)
+  shownPhase = game.boss.active ? 0 : -1
+  game = game.boss.active ? retryBoss(game) : resumeArena(data.midpoint, game.build)
   menu('ready')
 }
 $('#select').onclick = () => {
@@ -301,6 +324,29 @@ for (const button of document.querySelectorAll('[data-action]')) {
     held.delete(e.pointerId)
   }
 }
+$('#interact').onclick = (e) => {
+  e.currentTarget.blur()
+  press('interact', 'interact')
+  held.delete('interact')
+}
+function routeHUD() {
+  const r = game.route,
+    prompt = routePrompt(game)
+  const panel = $('#route-hud')
+  const button = $('#interact')
+  const info = $('#route-status')
+  const message = r.active
+    ? routes[game.level].name +
+      '　／　' +
+      (r.online ? '通道開啟，前往右端回收記憶片' : '跳上移動平台，在中央啟動控制台')
+    : game.time < r.until
+      ? r.toast
+      : ''
+  panel.hidden = !(message || prompt)
+  if (message !== info.textContent) info.textContent = message
+  button.hidden = !prompt
+  if (prompt && button.textContent !== 'E　' + prompt) button.textContent = 'E　' + prompt
+}
 let last = performance.now(),
   acc = 0,
   t = 0
@@ -314,10 +360,10 @@ function frame(now) {
     while (acc >= step) {
       tick(
         game,
-        { ...keys, aim, jump, holdJump: keys.jump, dash, special, fire: keys.fire || fire },
+        { ...keys, aim, jump, holdJump: keys.jump, dash, special, interact, fire: keys.fire || fire },
         effect,
       )
-      jump = dash = fire = special = false
+      jump = dash = fire = special = interact = false
       acc -= step
     }
     if (!filming()) {
@@ -331,12 +377,13 @@ function frame(now) {
         film(game, 'boss', () => {})
       }
     }
+    routeHUD()
     const p = game.hero
     if (game.build.unlocked) {
       const meter = $('#special-meter')
       const text = p.special > 0 ? (Math.ceil(p.special * 10) / 10).toFixed(1) + 's' : '就緒'
       if (meter.querySelector('b').textContent !== text) meter.querySelector('b').textContent = text
-      meter.querySelector('i').style.transform = 'scaleX(' + (1 - p.special / game.build.delay) + ')'
+      meter.querySelector('i').style.transform = 'scaleX(' + (1 - p.special / game.specialDelay) + ')'
       $('[data-action="special"]').classList.toggle('cooling', p.special > 0)
     }
     const badge = $('#active-core')
@@ -344,7 +391,7 @@ function frame(now) {
     if (game.core) {
       const label =
         cores.find((c) => c.id === game.core).name +
-        (game.core === 'tide' ? (p.shield ? '　◆' : '　◇') : '')
+        (game.core === 'tide' || game.core === 'medic' ? (p.shield || p.repair ? '　◆' : '　◇') : '')
       if (badge.textContent !== label) badge.textContent = label
     }
     const weapon = $('#weapon')

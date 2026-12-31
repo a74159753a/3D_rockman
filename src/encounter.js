@@ -122,6 +122,7 @@ export function updateBoss(g, dt, hurt) {
     if (p.ground && p.x >= b.left + 0.5) {
       b.active = true
       p.hp = 8
+      p.repair = g.core === 'medic'
       p.special = 0
       p.shield = g.core === 'tide'
       p.immune = 1

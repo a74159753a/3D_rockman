@@ -48,6 +48,7 @@
           <span>序章</span>
           <div id="chapter"></div>
         </div>
+        <div id="mid-banner" hidden><span></span><button id="continue-mid">從中途繼續　›</button></div>
         <div id="arena-banner" hidden><span></span><button id="continue-arena">續戰首領　›</button></div>
         <div class="columns">
           <section class="missions">
@@ -71,7 +72,7 @@
             <div class="order-heading"><strong id="target"></strong><span id="enemy"></span></div>
             <div id="dispatch"></div>
             <div id="rule"></div>
-            <div id="reward"></div>
+            <div class="reward-line"><span id="reward"></span><span id="expedition"></span></div>
           </div>
           <div class="launch-options">
             <button id="launch">開始任務 <span>❯❯</span></button>
@@ -111,7 +112,7 @@
     <dialog id="cores" class="terminal">
       <form method="dialog"><button aria-label="關閉">✕</button></form>
       <h2>裝備核心</h2>
-      <p>每擊破一座中繼站的首領，三名角色都能使用該核心。每次出擊可裝備一枚。</p>
+      <p id="core-progress"></p>
       <div id="core-grid"></div>
       <button id="unequip">卸下核心</button>
     </dialog>
@@ -125,10 +126,15 @@
             <th>任務</th>
             <th>最快通關</th>
             <th>最多晶片</th>
+            <th>記憶片</th>
           </tr>
         </thead>
         <tbody id="scores"></tbody>
       </table>
+      <details id="memories">
+        <summary>讀取記憶片</summary>
+        <p></p>
+      </details>
       <div id="endings"></div>
       <div class="transfer">
         <button id="export">匯出存檔</button>
@@ -154,6 +160,8 @@
         <dd>特殊武器，首次通過任一關後開放。可在選關畫面進行角色強化。</dd>
         <dt>Shift</dt>
         <dd>地面或空中衝刺</dd>
+        <dt>E</dt>
+        <dd>在中途圓環進入密室、啟動控制台、回收記憶片。也可以點畫面提示。</dd>
         <dt>Esc</dt>
         <dd>暫停或跳過過場</dd>
       </dl>
@@ -221,6 +229,10 @@
         <div><kbd>J</kbd><span id="attackHint">攻擊</span></div>
         <div><kbd>Shift</kbd>衝刺</div>
       </section>
+      <aside id="route-hud" hidden>
+        <div id="route-status"></div>
+        <button id="interact" hidden></button>
+      </aside>
       <section id="touch">
         <button data-action="left" aria-label="左移">◀</button>
         <button data-action="right" aria-label="右移">▶</button>
@@ -235,6 +247,7 @@
           <h1></h1>
           <p></p>
           <button id="resume">繼續遊戲</button>
+          <button id="leave-room" hidden>離開密室，返回主線</button>
           <button id="report" hidden>查看戰役總結</button>
           <button id="select">返回選關</button>
           <button id="retry">重試首領戰</button>
