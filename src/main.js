@@ -8,16 +8,101 @@ import { pilots, stages, forms } from './campaign.js'
 import { createGame, retryBoss, tick, step, dashDelay, maxHP } from './game.js'
 import { loadRig } from './rig.js'
 import { makeView } from './view.js'
+import { canvasView } from './canvasView.js'
 
 const $ = (s) => document.querySelector(s)
-let game, view
-const hub = hangar(async (level, unit) => {
+let game,
+  view,
+  recovering = false
+
+async function bounded(promise, ms) {
+  let timer
+  try {
+    return await Promise.race([
+      promise,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('載入逾時')), ms)
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+// A canvas that has acquired a WebGL context cannot switch to Canvas 2D.
+// Prepare a fresh surface and publish it only after its first successful draw.
+async function prepare(next, compatible, status) {
+  const canvas = document.createElement('canvas')
+  canvas.id = 'world'
+  canvas.dataset.mode = compatible ? 'canvas' : 'webgl'
+  let candidate, gl
+  try {
+    if (compatible) {
+      status('啟動相容模式…')
+      candidate = await bounded(canvasView(canvas, next), 10000)
+    } else {
+      gl = canvas.getContext('webgl2', { antialias: true, alpha: false })
+      if (
+        !gl ||
+        !(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))
+      )
+        throw new Error('WebGL 2 無法使用')
+      status('載入角色…')
+      const rig = await bounded(loadRig(next.pilot), 12000).catch((error) => {
+        console.warn('模型讀取失敗，改用輕量角色', error)
+        return null
+      })
+      status('建立場景…')
+      candidate = makeView(canvas, next, rig, gl)
+      canvas.addEventListener(
+        'webglcontextlost',
+        () => {
+          if (view === candidate) recover(new Error('3D 顯示中斷'))
+        },
+        { once: true },
+      )
+    }
+    candidate.draw(next, t, 0, false, null)
+    if (gl?.isContextLost()) throw new Error('3D 顯示中斷')
+    $('#world').replaceWith(canvas)
+    return candidate
+  } catch (error) {
+    candidate?.dispose()
+    if (compatible) throw error
+    console.warn('3D 啟動失敗，改用相容模式', error)
+    return prepare(next, true, status)
+  }
+}
+
+async function recover(error) {
+  if (recovering || !game) return
+  recovering = true
+  const previous = view
+  console.warn('遊戲畫面中斷', error)
+  try {
+    if ($('#world').dataset.mode === 'canvas') throw error
+    const replacement = await prepare(game, true, () => {})
+    view = replacement
+    previous.dispose()
+  } catch (failure) {
+    console.error(failure)
+    if (filming()) skip()
+    game = view = null
+    hub.open()
+    hub.showError('無法繪製關卡，請重新載入遊戲並選「相容模式出擊」。')
+  } finally {
+    recovering = false
+  }
+}
+
+const hub = hangar(async (level, unit, compatible, status) => {
   enableSound()
-  const rig = await loadRig(unit).catch((error) => {
-    console.warn('模型讀取失敗，改用輕量角色', error)
-    return null
-  })
-  game = createGame(level, unit)
+  const next = createGame(level, unit)
+  const ready = await prepare(next, compatible, status)
+  game = next
+  view = ready
+  acc = 0
+  last = performance.now()
   $('.stage').innerHTML = '<small>STAGE ' + number(level) + '</small>' + stages[level].name
   $('.status img').src = portraits[unit]
   $('.status img').alt = pilots[unit].name
@@ -26,7 +111,6 @@ const hub = hangar(async (level, unit) => {
   $('#attackHint').textContent = ['長按集氣，放開開砲', '五連斬', '方向鍵瞄準'][unit]
   $('[data-action="fire"]').textContent = unit === 2 ? '拖射' : '攻擊'
   shownPhase = -1
-  view = makeView($('#world'), game, rig)
   menu('ready')
   film(game, 'start', () => menu('ready'))
 })
@@ -139,6 +223,7 @@ $('#retry').onclick = () => {
   menu('ready')
 }
 $('#select').onclick = () => {
+  if (recovering) return
   view.dispose()
   game = view = null
   hub.open()
@@ -197,10 +282,10 @@ let last = performance.now(),
   acc = 0,
   t = 0
 function frame(now) {
-  const dt = Math.min(0.1, (now - last) / 1000)
+  const dt = Math.max(0, Math.min(0.1, (now - last) / 1000))
   last = now
   const keys = Object.fromEntries([...held.values()].map((key) => [key, true]))
-  if (game && $('#cover').hidden) {
+  if (game && !recovering && $('#cover').hidden) {
     t += dt
     if (!filming()) acc += dt
     while (acc >= step) {
@@ -239,7 +324,11 @@ function frame(now) {
         game.level === 9 ? b.phase + 1 + ' / 3　' + forms[b.phase] : stages[game.level].attack
       $('#boss i').style.transform = 'scaleX(' + b.hp / b.max + ')'
     }
-    view.draw(game, t, dt, !!keys.left !== !!keys.right, cameraShot(dt))
+    try {
+      view.draw(game, t, dt, !!keys.left !== !!keys.right, cameraShot(dt))
+    } catch (error) {
+      recover(error)
+    }
   }
   requestAnimationFrame(frame)
 }

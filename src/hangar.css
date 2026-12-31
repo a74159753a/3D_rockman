@@ -341,7 +341,24 @@ h2 {
   color: var(--cyan);
   font-size: 0.95em;
 }
+.launch-options {
+  display: grid;
+  gap: 0.55em;
+}
+#launch-error {
+  padding: 0.75em 1em;
+  color: #ffe1bc;
+  background: #492c28;
+}
+#compatible {
+  color: #beefff;
+  font-size: 1em;
+  padding: 0.54em;
+  border: 1px solid #65ccde88;
+  background: #173544;
+}
 #launch {
+  justify-content: center;
   background: linear-gradient(115deg, #82faff, #35dfec);
   padding: 1em 1.55em;
   color: #031825;
@@ -430,7 +447,7 @@ h2 {
     font-size: 11px;
   }
 }
-@media (max-height: 740px) and (min-width: 981px) {
+@media (max-height: 810px) and (min-width: 981px) {
   #hangar {
     font-size: clamp(12px, 1.8vh, 14px);
   }
@@ -468,6 +485,10 @@ h2 {
     padding-left: 35%;
   }
   #orders {
+    position: sticky;
+    bottom: 0;
+    background: #0e1d2b;
+    z-index: 1;
     gap: 0.9em;
     padding: 1em;
   }
@@ -563,9 +584,12 @@ h2 {
     flex-direction: column;
     align-items: stretch;
   }
+  .launch-options {
+    grid-template-columns: 1.2fr 1fr;
+  }
   #launch {
-    justify-content: center;
-    padding: 0.7em;
+    gap: 0.6em;
+    padding: 0.65em;
   }
   .foot {
     font-size: 0.76em;
@@ -581,5 +605,11 @@ h2 {
 @media (max-width: 490px) {
   #boss {
     top: 12rem;
+  }
+}
+
+@media (max-height: 510px) {
+  #orders {
+    position: static;
   }
 }

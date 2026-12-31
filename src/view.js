@@ -8,8 +8,11 @@ import { sky } from './sky.js'
 import { effects, flare } from './effects.js'
 import { platform, windFarm, drone, shard, projectile, guardian, hazardView, box } from './models.js'
 
-export function makeView(canvas, game, rig) {
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false })
+export function makeView(canvas, game, rig, context) {
+  const renderer = new T.WebGLRenderer({ canvas, context, antialias: true, alpha: false })
+  renderer.debug.onShaderError = () => {
+    throw new Error('3D 著色器無法啟動')
+  }
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(32, 1, 0.1, 100)
   const track = lighting(scene, renderer)

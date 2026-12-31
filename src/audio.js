@@ -1,5 +1,16 @@
 let audio, noise, bus
+let unavailable = false
 export function enableSound() {
+  if (unavailable) return
+  try {
+    startAudio()
+  } catch (error) {
+    unavailable = true
+    audio = null
+    console.warn('音效無法啟動，繼續遊戲', error)
+  }
+}
+function startAudio() {
   if (!window.AudioContext) return
   if (!audio) {
     audio = new AudioContext()
@@ -9,7 +20,7 @@ export function enableSound() {
     bus = audio.createDynamicsCompressor()
     bus.connect(audio.destination)
   }
-  if (audio.state === 'suspended') audio.resume()
+  if (audio.state === 'suspended') audio.resume().catch(() => {})
 }
 function layer(wave, from, to, duration, volume, delay = 0, attack = 0.003) {
   const start = audio.currentTime + delay

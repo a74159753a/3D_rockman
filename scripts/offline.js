@@ -30,6 +30,7 @@ html = html
   .replace('</head>', () => '<style>' + css + '</style></head>')
   .replace('<script type="module" src="/src/main.js"></script>', () => '<script>' + js + '</script>')
 for (const [name, mime] of [
+  ['battle.webp', 'image/webp'],
   ['faces.jpg','image/jpeg'],
   ['pilot.png', 'image/png'],
   ['crew0.png', 'image/png'],

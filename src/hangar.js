@@ -123,22 +123,36 @@ export function hangar(deploy) {
     render()
     $('#hangar').scrollTop = 0
   }
-  $('#launch').onclick = async () => {
+  function showError(message) {
+    const error = $('#launch-error')
+    error.textContent = message
+    error.hidden = !message
+    if (message) error.scrollIntoView({ block: 'nearest' })
+  }
+  async function launch(button, compatible) {
+    if ($('#hangar').inert) return
     if (!unlocked(level, cleared)) return
     persist()
-    const button = $('#launch')
+    showError('')
     const label = button.innerHTML
     $('#hangar').inert = true
     button.textContent = '準備出擊…'
     try {
-      await deploy(level, unit)
+      await deploy(level, unit, compatible, (text) => {
+        button.textContent = text
+      })
       $('#hangar').hidden = true
       $('main').hidden = false
+    } catch (error) {
+      console.error(error)
+      showError('無法啟動遊戲。請解壓縮完整 ZIP，再用最新版 Chrome 或 Edge 選「相容模式出擊」。')
     } finally {
       $('#hangar').inert = false
       button.innerHTML = label
     }
   }
+  $('#launch').onclick = (e) => launch(e.currentTarget, false)
+  $('#compatible').onclick = (e) => launch(e.currentTarget, true)
   $('#archive').onclick = () => {
     $('#entries').innerHTML =
       '<h3>序章　月面的雜音</h3><p>' +
@@ -172,5 +186,5 @@ export function hangar(deploy) {
     $('#log').scrollTop = 0
   }
   open()
-  return { open, complete }
+  return { open, complete, showError }
 }
