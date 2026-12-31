@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { riggedPilot } from './rig.js'
 import { pilot } from './pilot.js'
 import { stages } from './campaign.js'
 import { clamp } from './game.js'
@@ -7,7 +8,7 @@ import { sky } from './sky.js'
 import { effects, flare } from './effects.js'
 import { platform, windFarm, drone, shard, projectile, guardian, hazardView, box } from './models.js'
 
-export function makeView(canvas, game) {
+export function makeView(canvas, game, rig) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false })
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(32, 1, 0.1, 100)
@@ -26,7 +27,7 @@ export function makeView(canvas, game) {
     }
   }
   platforms.forEach((data, i) => platform(scene, data, i))
-  const hero = pilot(scene, game.pilot)
+  const hero = rig ? riggedPilot(scene, game.pilot, rig) : pilot(scene, game.pilot)
   const gems = game.shards.map(() => shard(scene))
   const enemies = game.enemies.map((e) => drone(scene, e.kind, level, color))
   const shadow = new T.Mesh(
@@ -186,6 +187,7 @@ export function makeView(canvas, game) {
     scene.traverse((node) => {
       if (node.shadow) node.shadow.dispose()
       if (node.geometry) resources.add(node.geometry)
+      if (node.skeleton) resources.add(node.skeleton)
       if (node.material) {
         resources.add(node.material)
         if (node.material.map) resources.add(node.material.map)

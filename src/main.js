@@ -6,11 +6,17 @@ import './hangar.css'
 import { hangar, number, portraits } from './hangar.js'
 import { pilots, stages, forms } from './campaign.js'
 import { createGame, retryBoss, tick, step, dashDelay, maxHP } from './game.js'
+import { loadRig } from './rig.js'
 import { makeView } from './view.js'
 
 const $ = (s) => document.querySelector(s)
 let game, view
-const hub = hangar((level, unit) => {
+const hub = hangar(async (level, unit) => {
+  enableSound()
+  const rig = await loadRig(unit).catch((error) => {
+    console.warn('模型讀取失敗，改用輕量角色', error)
+    return null
+  })
   game = createGame(level, unit)
   $('.stage').innerHTML = '<small>STAGE ' + number(level) + '</small>' + stages[level].name
   $('.status img').src = portraits[unit]
@@ -20,8 +26,7 @@ const hub = hangar((level, unit) => {
   $('#attackHint').textContent = ['長按集氣，放開開砲', '五連斬', '方向鍵瞄準'][unit]
   $('[data-action="fire"]').textContent = unit === 2 ? '拖射' : '攻擊'
   shownPhase = -1
-  enableSound()
-  view = makeView($('#world'), game)
+  view = makeView($('#world'), game, rig)
   menu('ready')
   film(game, 'start', () => menu('ready'))
 })

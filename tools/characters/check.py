@@ -18,12 +18,22 @@ def check(name, clip, joints):
     for obj in objects:
         assert any(m.type == "ARMATURE" and m.object == rig for m in obj.modifiers)
         assert all(abs(sum(g.weight for g in v.groups) - 1) < 1e-4 for v in obj.data.vertices)
-    assert {a.name for a in bpy.data.actions} == {"Idle", clip}
+    clips = {"Idle", clip}
+    if name == "edge":
+        clips.add("FiveCuts")
+    assert {a.name for a in bpy.data.actions} == clips
     for action in bpy.data.actions:
         rig.animation_data.action = action
         contacts = []
+        hips, stance, lead, shoulders = [], [], [], []
         for frame in range(1, int(action.frame_range[1]) + 1):
             bpy.context.scene.frame_set(frame)
+            if action.name in ("RisingCut", "FiveCuts"):
+                bones = rig.pose.bones
+                hips.append(bones["pelvis"].head.y)
+                stance.append(bones["foot.L"].head.y)
+                lead.append(bones["foot.R"].head.y)
+                shoulders.append(bones["upper_arm.R"].head.y - bones["upper_arm.L"].head.y)
             graph = bpy.context.evaluated_depsgraph_get()
             low = 10.0
             for obj in objects:
@@ -36,6 +46,12 @@ def check(name, clip, joints):
                 if " / Leg." in obj.name:
                     low = min(low, bottom)
             contacts.append(low)
+        if hips:
+            assert max(stance) - min(stance) < 0.001
+            assert max(lead) - min(lead) > 0.40
+            assert max(hips) - min(hips) > 0.30
+            assert min(shoulders) < -0.19 and max(shoulders) > 0.19
+            assert abs(hips[0] - hips[-1]) < 0.001
         if action.name == "HoverFire":
             assert max(contacts) > 0.1
         else:
@@ -50,14 +66,14 @@ def check(name, clip, joints):
     exported = {doc["nodes"][j]["name"] for j in doc["skins"][0]["joints"]}
     assert set(rig.data.bones.keys()) == exported
     assert set(joints) <= exported
-    assert {a["name"] for a in doc["animations"]} == {"Idle", clip}
+    assert {a["name"] for a in doc["animations"]} == clips
     assert all(node["skin"] == 0 for node in doc["nodes"] if "mesh" in node)
     count = 0
     for mesh in doc["meshes"]:
         for p in mesh["primitives"]:
             assert {"JOINTS_0", "WEIGHTS_0", "NORMAL", "POSITION"} <= set(p["attributes"])
             count += doc["accessors"][p["indices"]]["count"] // 3
-    print(f"{name}: {len(exported)} joints, {count} triangles, {clip} and Idle OK", flush=True)
+    print(f"{name}: {len(exported)} joints, {count} triangles, {sorted(clips)} OK", flush=True)
 
 
 check("ray", "Charge", ["barrel", "forearm.R"])

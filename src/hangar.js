@@ -123,12 +123,21 @@ export function hangar(deploy) {
     render()
     $('#hangar').scrollTop = 0
   }
-  $('#launch').onclick = () => {
+  $('#launch').onclick = async () => {
     if (!unlocked(level, cleared)) return
     persist()
-    deploy(level, unit)
-    $('#hangar').hidden = true
-    $('main').hidden = false
+    const button = $('#launch')
+    const label = button.innerHTML
+    $('#hangar').inert = true
+    button.textContent = '準備出擊…'
+    try {
+      await deploy(level, unit)
+      $('#hangar').hidden = true
+      $('main').hidden = false
+    } finally {
+      $('#hangar').inert = false
+      button.innerHTML = label
+    }
   }
   $('#archive').onclick = () => {
     $('#entries').innerHTML =

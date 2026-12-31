@@ -62,7 +62,13 @@ def check_studio(chromium, html, webgl):
             assert page.locator('#save').get_attribute('download') == name + '.glb'
             check_pixels(page)
             page.locator('#skill').click()
+            if name == 'edge':
+                page.locator('#combo').click()
+                page.locator('#slow').click()
+                assert page.locator('#combo').get_attribute('aria-pressed') == 'true'
             page.locator('input').fill('400')
+            if name == 'edge':
+                page.wait_for_function("parseFloat(document.querySelector('output').value) > 0.95")
             page.locator('#bones').click()
             check_pixels(page)
             page.locator('#idle').click()

@@ -16,7 +16,7 @@ const pilots = [
     'edge',
     '碧光劍',
     '上挑斬',
-    '從身後收劍，轉腰向前上挑。轉到背面，觀察分節脊柱與肩甲如何跟著劍臂移動。',
+    '踏步轉腰，讓肩膀帶動劍鋒。選「五連斬」看下劈、橫收、上挑、橫掃與重劈，按 ½× 可慢放。',
     '#ffa895',
   ],
   [
@@ -103,7 +103,7 @@ let model,
   current,
   selected = 0,
   playing = true,
-  pose = false,
+  pose = 0,
   bones = false,
   view = 4
 const slider = $('input')
@@ -111,13 +111,14 @@ const press = (el, value) => el.setAttribute('aria-pressed', String(value))
 function reset(index) {
   view = index
   const close = index === 3
-  const span = close ? 0.74 : pose ? (selected === 1 ? 3.04 : 2.69) : 2.35
-  const width = close ? 0.69 : pose ? (selected === 1 ? 2.88 : 2.03) : 1.38
+  const span = close ? 0.74 : pose ? (selected === 1 ? 3.22 : 2.69) : 2.35
+  const width = close ? 0.69 : pose ? (selected === 1 ? 3.55 : 2.03) : 1.38
   const dist = (Math.max(span, width / camera.aspect) * 0.5) / Math.tan((camera.fov * Math.PI) / 360)
   const angle = [0, -Math.PI / 2, Math.PI, -0.42, -0.56][index]
-  const height = close ? [1.66, 1.54, 1.61][selected] : pose ? (selected === 1 ? 1.18 : 1.06) : 0.94
-  controls.target.set(0, height, 0)
-  camera.position.set(dist * Math.sin(angle), height + dist * 0.045, dist * Math.cos(angle))
+  const height = close ? [1.66, 1.54, 1.61][selected] : pose ? (selected === 1 ? 1.3 : 1.06) : 0.94
+  const shift = pose && selected === 1 && !close ? 0.27 : 0
+  controls.target.set(0, height, shift)
+  camera.position.set(dist * Math.sin(angle), height + dist * 0.045, shift + dist * Math.cos(angle))
   controls.update()
 }
 function size() {
@@ -153,12 +154,14 @@ function setPlaying(value) {
 }
 function animate(skill) {
   if (!model) return
-  pose = skill
+  pose = selected === 1 ? skill : Math.min(skill, 1)
   mixer.stopAllAction()
-  const clip = model.animations.find((c) => (c.name !== 'Idle') === skill)
+  const name = ['Idle', ['Charge', 'RisingCut', 'HoverFire'][selected], 'FiveCuts'][pose]
+  const clip = model.animations.find((c) => c.name === name)
   current = mixer.clipAction(clip).reset().play()
   press($('#idle'), !pose)
-  press($('#skill'), pose)
+  press($('#skill'), pose === 1)
+  press($('#combo'), pose === 2)
   mixer.update(0)
   setPlaying(true)
   reset(skill && view === 4 ? 1 : view)
@@ -235,6 +238,7 @@ async function choose(index) {
   $('h1').textContent = title
   $('p').textContent = desc
   $('#skill').textContent = action
+  $('#combo').hidden = index !== 1
 
   try {
     const result = await (memo[index] ??= load(index))
@@ -277,8 +281,14 @@ document.querySelectorAll('#views button').forEach(
     }),
 )
 $('#play').onclick = () => setPlaying(!playing)
-$('#skill').onclick = () => animate(true)
-$('#idle').onclick = () => animate(false)
+$('#skill').onclick = () => animate(1)
+$('#idle').onclick = () => animate(0)
+$('#combo').onclick = () => animate(2)
+let slow = false
+$('#slow').onclick = () => {
+  slow = !slow
+  press($('#slow'), slow)
+}
 $('#bones').onclick = () => {
   bones = !bones
   skeleton()
@@ -306,7 +316,7 @@ const clock = new T.Clock()
 function frame() {
   const dt = Math.min(0.1, clock.getDelta())
   if (!current) return
-  if (playing) mixer.update(dt)
+  if (playing) mixer.update(dt * (slow ? 0.5 : 1))
   controls.update(dt)
   if (!playing && !controls.autoRotate && !dirty) return
   slider.value = (1000 * current.time) / current.getClip().duration

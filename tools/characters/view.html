@@ -120,7 +120,8 @@
         align-items: center;
         margin-top: 20px;
       }
-      #play {
+      #play,
+      #slow {
         padding: 4px 8px;
         min-width: 40px;
       }
@@ -334,15 +335,18 @@
         ><button>艾克賽爾<span>KITE</span></button>
       </nav>
       <div id="details">
-        <small>CHARACTER STUDY &nbsp; / &nbsp; 02</small>
+        <small>CHARACTER STUDY &nbsp; / &nbsp; 03</small>
         <h1></h1>
         <p></p>
       </div>
       <div>
         <small>MOTION</small>
-        <div class="pair"><button id="idle">待機</button><button id="skill"></button></div>
+        <div class="pair">
+          <button id="idle">待機</button><button id="skill"></button
+          ><button id="combo" hidden>五連斬</button>
+        </div>
         <div id="scrub">
-          <button id="play" aria-label="暫停">Ⅱ</button
+          <button id="play" aria-label="暫停">Ⅱ</button><button id="slow" aria-pressed="false">½×</button
           ><input type="range" min="0" max="1000" value="0" aria-label="動作進度" /><output></output>
         </div>
       </div>

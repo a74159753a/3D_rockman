@@ -8,11 +8,17 @@
 
 [艾克斯出擊](docs/launch.png) · [傑洛的光劍](docs/saber.png) · [艾克賽爾出擊](docs/gunner.png) · [冶煉爐實機畫面](docs/foundry.png)
 
+## 第三階段｜戰鬥動作與實機整合
+
+[預覽上挑斬與五連斬（60 fps MP4）](https://github.com/a74159753a/3D_rockman/raw/refs/heads/main/docs/models/edge-motion.mp4) · [下載遊戲 ZIP](https://github.com/a74159753a/3D_rockman/raw/refs/heads/main/downloads/SkyRelay-Blue.zip)
+
+三名角色的骨架模型已接入關卡和過場。在遊戲中選傑洛，按住 J 連斬，搭配方向鍵可邊跑邊攻擊。停在平台邊緣出劍時，前腳踏出，後腳支撐，收勢後回到原位。五段命中時間與傷害維持原設定。展示間可單看上挑斬，或選「五連斬」再按「½×」慢放。
+
 ## 第二階段｜3D 模型與骨架
 
 [下載離線角色檢視器 ZIP](https://github.com/a74159753a/3D_rockman/raw/refs/heads/main/downloads/SkyRelay-Studio.zip) · [Blender 原檔、GLB 和動作說明](art/characters/README.md)
 
-在 Windows 對 ZIP 按右鍵，選「解壓縮全部」，再用 Chrome 或 Edge 開啟新資料夾裡的 `SkyRelay-Studio.html`。可旋轉三名角色、顯示骨架、拖曳時間軸檢視六段動作。若畫面空白，按展示區左下角的「改用相容模式」。新版模型目前獨立展示，遊戲試玩版仍使用原有模型。
+在 Windows 對 ZIP 按右鍵，選「解壓縮全部」，再用 Chrome 或 Edge 開啟新資料夾裡的 `SkyRelay-Studio.html`。可旋轉三名角色、顯示骨架、拖曳時間軸檢視七段動作。若畫面空白，按展示區左下角的「改用相容模式」。相容模式只用於展示間，遊戲仍需要 WebGL 2。
 
 ![新版角色的 GLB 渲染畫面](docs/models/lineup.png)
 
@@ -96,8 +102,8 @@ npm run dev
 ```
 
 - `src/campaign.js` 定義角色、任務、地形、劇情和解鎖規則。`src/hangar.js` 處理選關、通關紀錄和存檔。
-- `src/game.js` 以每秒 120 步模擬操作與碰撞。weapons.js 控制武器，saber.js 處理光劍動畫。`src/encounter.js` 處理環境危險與首領階段。
-- `src/pilot.js` 建立三種武裝與關節動作。`src/models.js` 建立 3D 場景、雜兵和首領。
+- `src/game.js` 以每秒 120 步模擬操作與碰撞。`src/weapons.js` 控制武器，`src/combo.js` 將每次命中對應到揮劍動作。`src/encounter.js` 處理環境危險與首領階段。
+- `src/rig.js` 載入所選角色，混合跑跳、衝刺和武器動作。模型讀取失敗時使用 `src/pilot.js` 的輕量角色。`src/models.js` 建立 3D 場景、雜兵和首領。
 - `src/view.js` 管理相機與繪製，`src/sky.js` 讀取靜態遠景貼圖，`src/lighting.js` 和 `src/effects.js` 處理材質、光影和戰鬥特效。
 - `src/main.js` 處理鍵盤、觸控及遊戲迴圈。audio.js 合成音效，cinema.js 排定過場與播放配音。介面使用 Rajdhani 和 Noto Sans TC。
 - `npm test` 執行邏輯測試，含三名角色在十關中以模擬輸入收齊晶片並通關。

@@ -1127,13 +1127,144 @@ def rot(x=0, y=0, z=0):
     )
 
 
+# 60 Hz key poses. Distances use drawing units, angles use degrees.
+# frame, advance, sink, pelvis yaw, chest yaw, lean, arm raise, elbow flex,
+# arm sweep, blade pitch, blade yaw. Keep the tip trailing the shoulder on
+# entry, then extend through contact before the body brakes.
+REST = (0, 0, 0, 0, 0, 0, 0, 0, -54, -30)
+RISING = [
+    (1, *REST),
+    (9, -28, 42, 15, 34, 14, -36, 28, -30, -35, -136),
+    (15, -30, 78, 21, 46, 23, -51, 29, -42, -25, -153),
+    (19, 34, 87, -6, 13, 24, -18, 32, -34, -52, -91),
+    (22, 102, 75, -25, -22, 18, 38, 33, -10, -37, -24),
+    (24, 137, 59, -32, -42, 10, 76, 21, 4, 4, 0),
+    (28, 155, 43, -34, -56, -6, 121, 24, 20, 80, 12),
+    (34, 150, 41, -30, -51, -10, 129, 34, 25, 106, 24),
+    (42, 131, 47, -26, -41, -3, 119, 33, 16, 86, 14),
+    (55, 91, 42, -14, -18, 6, 49, 34, -9, 5, -20),
+    (68, 19, 21, 2, 6, 3, -7, 7, -14, -57, -42),
+    (79, *REST),
+]
+# Contacts at 0.13, 0.41, 0.75, 1.07 and 1.52 s of the game's combo.
+COMBO = [
+    (1, *REST),
+    (5, -11, 33, 13, 29, -9, 112, 59, -30, 116, -27),
+    (7, 49, 41, -9, 0, 3, 106, 29, -14, 75, -15),
+    (9, 97, 56, -25, -37, 17, 66, 16, 4, 1, 0),
+    (13, 110, 71, -29, -55, 24, 25, 22, 21, -42, 26),
+    (18, 73, 57, -21, -47, 11, 45, 49, 68, -14, 76),
+    (22, 60, 53, -29, -58, 9, 54, 56, 79, 2, 108),
+    (26, 101, 59, -15, -33, 14, 58, 21, 6, 4, 0),
+    (30, 90, 67, 17, 32, 15, 40, 35, -81, 1, -102),
+    (36, 32, 62, 27, 62, 18, -30, 27, -87, -13, -159),
+    (40, 26, 86, 19, 45, 24, -43, 33, -48, -23, -148),
+    (43, 79, 92, -7, 4, 23, -2, 32, -24, -48, -73),
+    (46, 139, 66, -31, -43, 9, 75, 23, 6, 4, 0),
+    (50, 154, 46, -34, -56, -7, 123, 28, 21, 87, 12),
+    (55, 146, 44, -29, -46, -6, 119, 34, 26, 102, 16),
+    (61, 68, 57, -8, 14, 8, 52, 37, -64, 23, -92),
+    (65, 112, 65, -27, -40, 13, 61, 22, 4, 2, 0),
+    (70, 136, 69, -38, -78, 16, 62, 36, 86, 8, 106),
+    (75, 87, 58, -23, -58, 7, 87, 42, 64, 51, 82),
+    (83, 30, 52, 13, 29, -15, 126, 57, -24, 132, -14),
+    (88, 52, 58, 18, 38, -18, 135, 52, -34, 147, -25),
+    (91, 111, 73, -14, -1, 1, 112, 32, -12, 89, -12),
+    (93, 170, 95, -32, -46, 24, 59, 13, 4, -3, 0),
+    (97, 184, 107, -39, -65, 32, 31, 15, 24, -40, 19),
+    (104, 172, 101, -35, -60, 28, 27, 20, 28, -42, 27),
+    (118, 112, 63, -20, -32, 13, 23, 29, 7, -21, -12),
+    (134, 14, 15, 3, 6, 3, -12, 12, -14, -53, -45),
+    (145, *REST),
+]
+
+
+def sample(rows, frame):
+    # Monotone cubic Hermite interpolation avoids overshooting a planted
+    # foot or pausing at intermediate keys in the middle of a strike.
+    i = next(i for i in range(len(rows) - 1) if frame <= rows[i + 1][0])
+    a, b = rows[i : i + 2]
+    dt = b[0] - a[0]
+    t = (frame - a[0]) / dt
+
+    def slope(i, j):
+        if not 0 < i < len(rows) - 1:
+            return 0
+        l, m, r = rows[i - 1 : i + 2]
+        u = (m[j] - l[j]) / (m[0] - l[0])
+        v = (r[j] - m[j]) / (r[0] - m[0])
+        return 2 * u * v / (u + v) if u * v > 0 else 0
+
+    return [
+        a[j]
+        + (b[j] - a[j]) * t * t * (3 - 2 * t)
+        + dt * t * (1 - t) * ((1 - t) * slope(i, j) - t * slope(i + 1, j))
+        for j in range(1, len(a))
+    ]
+
+
+def blade_motion(key, rows, steps):
+    blade = V((-0.31, -0.54, -0.78)).normalized()
+    forward = V((0, -1, 0))
+    for f in range(1, rows[-1][0] + 1):
+        travel, sink, hip, twist, lean, arm, bend, sweep, pitch, yaw = sample(rows, f)
+        stride, lift = sample(steps, f)
+        weight = min(1, sink / 30)
+        pelvis = rot(0, 0, hip)
+        spine = rot(lean * 0.45, 0, (twist - hip) * 0.48)
+        chest = rot(lean * 0.55, 0, (twist - hip) * 0.52)
+        body = pelvis @ spine @ chest
+        # Solve the arm in world space. Let shoulder travel with the chest
+        # while keeping the live edge aimed through the impact plane.
+        upper = rot(-arm, 0, sweep)
+        elbow = rot(-bend)
+        desired = rot(-pitch, 0, yaw) @ blade.rotation_difference(forward)
+        wrist = (upper @ elbow).inverted() @ desired
+        grip = rot().slerp(wrist, 0.43)
+        d = {
+            "pelvis": pelvis,
+            "spine": spine,
+            "chest": chest,
+            "neck": body.inverted().slerp(rot(), 0.65),
+            "head": body.inverted().slerp(rot(), 0.51),
+            "upper_arm.R": body.inverted() @ upper,
+            "forearm.R": elbow,
+            "hand.R": grip,
+            "weapon.R": grip.inverted() @ wrist,
+            "upper_arm.L": rot(35 * weight - twist * 0.4, -17 * weight, 0),
+            "forearm.L": rot(-52 * weight),
+        }
+        delta = V((0, -travel, -sink))
+        for s, suf in sides:
+            # Analytic two-link leg IK. Keep rear boot planted and aim
+            # both knees forward while pelvis turns over the lead foot.
+            h, n, a = [point(v) / scale for v in coords(s)[:3]]
+            base = V((0, 0, floor - 443))
+            origin = base + delta + pelvis @ (h - base)
+            goal = a + (V((-stride * 0.12, -stride, lift)) if s < 0 else V())
+            axis = goal - origin
+            l1, l2 = (n - h).length, (a - n).length
+            dist = min(axis.length, l1 + l2 - 0.01)
+            axis.normalize()
+            mid = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist)
+            pole = V((s * 0.22, -1, 0))
+            normal = (pole - axis * pole.dot(axis)).normalized()
+            knee = origin + axis * mid + normal * sqrt(max(0, l1 * l1 - mid * mid))
+            thigh = (n - h).rotation_difference(knee - origin)
+            shin = (a - n).rotation_difference(goal - knee)
+            d["thigh" + suf] = pelvis.inverted() @ thigh
+            d["shin" + suf] = thigh.inverted() @ shin
+            d["foot" + suf] = shin.inverted()
+        key(f, d, -sink, advance=travel)
+
+
 def animate():
     # Rotation deltas are authored in the character's reference frame then
     # converted to local bone space. The same names work for all three rigs.
     scene = bpy.context.scene
-    scene.render.fps = 30
+    scene.render.fps = 60 if k == 1 else 30
     scene.frame_start = 1
-    scene.frame_end = 91
+    scene.frame_end = 181 if k == 1 else 91
     rig.animation_data_create()
     driven = ["pelvis", "chest", "neck", "head", "spine"]
     driven += [
@@ -1150,13 +1281,16 @@ def animate():
         rig.animation_data.action = action
         return action
 
-    def key(frame, changes, lift=0, recoil=0):
+    def key(frame, changes, lift=0, recoil=0, advance=0):
         for label in driven:
             pb = rig.pose.bones[label]
             pb.rotation_mode = "QUATERNION"
-            pb.rotation_quaternion = rest[label].inverted() @ changes.get(label, rot()) @ rest[label]
+            q = rest[label].inverted() @ changes.get(label, rot()) @ rest[label]
+            if frame > 1 and q.dot(pb.rotation_quaternion) < 0:
+                q.negate()
+            pb.rotation_quaternion = q
             pb.keyframe_insert("rotation_quaternion", frame=frame, group=label)
-        for label, delta in [("pelvis", V((0, 0, lift))), ("barrel", V((0, 0, recoil)))]:
+        for label, delta in [("pelvis", V((0, -advance, lift))), ("barrel", V((0, 0, recoil)))]:
             if label in rest:
                 pb = rig.pose.bones[label]
                 pb.location = rest[label].inverted() @ delta * scale
@@ -1165,7 +1299,7 @@ def animate():
     idle = start("Idle")
     for f, t in [(1, 0), (22, 1), (46, 0), (68, -0.55), (91, 0)]:
         key(
-            f,
+            2 * f - 1 if k == 1 else f,
             {
                 "chest": rot(-1.55 * t),
                 "neck": rot(1 * t),
@@ -1205,35 +1339,37 @@ def animate():
                 10 * kick,
             )
     elif k == 1:
-        for f, w, angle, yaw in [
-            (1, 0, 0, 0),
-            (12, 0.85, 44, -33),
-            (20, 1, 52, -32),
-            (24, 1, 17, -21),
-            (28, 1, -33, 0),
-            (33, 1, -79, 17),
-            (40, 1, -102, 24),
-            (49, 1, -103, 24),
-            (64, 0.6, -47, 6),
-            (80, 0, 0, 0),
-        ]:
-            key(
-                f,
-                {
-                    "spine": rot(7 * w, 0, yaw * 0.45),
-                    "chest": rot(0, 0, yaw * 0.55),
-                    "head": rot(-7 * w, 0, -yaw),
-                    "upper_arm.R": rot(angle * 0.66 - 19 * w, 3 * w, -yaw),
-                    "forearm.R": rot(-26 * w + angle * 0.34),
-                    "weapon.R": rot(angle * 0.42, 3 * w, 0),
-                    "upper_arm.L": rot(43 * w),
-                    "forearm.L": rot(-34 * w),
-                    "thigh.R": rot(-18 * w),
-                    "shin.R": rot(27 * w),
-                    "foot.R": rot(-9 * w),
-                },
-                -12 * w,
-            )
+        blade_motion(
+            key,
+            RISING,
+            [
+                (1, 0, 0),
+                (13, 0, 0),
+                (17, 87, 49),
+                (22, 227, 0),
+                (51, 227, 0),
+                (60, 120, 40),
+                (69, 0, 0),
+                (79, 0, 0),
+            ],
+        )
+        start("FiveCuts")
+        blade_motion(
+            key,
+            COMBO,
+            [
+                (1, 0, 0),
+                (5, 105, 44),
+                (9, 207, 0),
+                (81, 207, 0),
+                (87, 236, 37),
+                (92, 310, 0),
+                (111, 310, 0),
+                (122, 151, 62),
+                (134, 0, 0),
+                (145, 0, 0),
+            ],
+        )
     else:
         for f, w, h, kick in [
             (1, 0, 0, 0),
@@ -1264,7 +1400,7 @@ def animate():
             key(f, d, h)
     # Resolve boot contact from the actual skinned sole vertices. Bake a
     # pelvis offset per sample without flattening the intentional hover arc.
-    for clip in (idle, action):
+    for clip in list(bpy.data.actions):
         rig.animation_data.action = clip
         correction = []
         for frame in range(1, int(clip.frame_range[1]) + 1):
