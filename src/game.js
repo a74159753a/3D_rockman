@@ -6,7 +6,7 @@ export const dashDelay = 0.72
 export const step = 1 / 120
 export const clamp = (x, a, b) => Math.max(a, Math.min(x, b))
 
-export function createGame(level = 0, pilot = 0) {
+export function createGame(level = 0, pilot = 0, core = null) {
   const platforms = layout(level)
   const hazards = [1, 4, 7].includes(level)
     ? [2, 4, 6, 8].map((i) => {
@@ -39,6 +39,8 @@ export function createGame(level = 0, pilot = 0) {
   }
   return {
     mode: 'ready',
+    core,
+    dashDelay: core === 'wind' ? 0.5 : dashDelay,
     level,
     pilot,
     platforms,
@@ -71,6 +73,7 @@ export function createGame(level = 0, pilot = 0) {
       vy: 0,
       ground: true,
       hp: maxHP,
+      shield: core === 'tide',
       immune: 0,
       buffer: 0,
       grace: 0,
@@ -109,7 +112,7 @@ export function tick(g, keys, emit = () => {}) {
   if (keys.dash && !p.cooldown) {
     p.dashDir = p.dir
     p.dash = 0.16
-    p.cooldown = dashDelay
+    p.cooldown = g.dashDelay
     p.vy = 0
     emit('dash', p.x, p.y + 0.55)
   }
@@ -159,8 +162,13 @@ export function tick(g, keys, emit = () => {}) {
 
   function hurt(fall = false) {
     if (!fall && (p.immune || p.dash)) return
-    p.hp = Math.max(0, p.hp - (fall ? 2 : 1))
-    p.immune = 1.25
+    p.immune = g.core === 'arc' ? 1.8 : 1.25
+    if (!fall && p.shield) {
+      p.shield = false
+      emit('charged', p.x, p.y + 1, p.dir)
+      return
+    }
+    p.hp = Math.max(0, p.hp - (fall && g.core !== 'anchor' ? 2 : 1))
     if (fall) {
       const [a, , h] = platforms[g.checkpoint]
       p.x = g.checkpoint ? a + 1 : 4
@@ -177,9 +185,15 @@ export function tick(g, keys, emit = () => {}) {
   updateHazards(g, step, hurt)
   if (!p.hp) return
   for (const s of g.shards) {
-    if (!s.taken && Math.abs(s.x - p.x) < 0.65 && s.y > p.y - 0.42 && s.y < p.y + 2) {
+    if (
+      !s.taken &&
+      Math.abs(s.x - p.x) < (g.core === 'echo' ? 1.3 : 0.65) &&
+      s.y > p.y - 0.42 &&
+      s.y < p.y + 2
+    ) {
       s.taken = true
-      if (g.shards.filter((s) => s.taken).length % 3 === 0) p.hp = Math.min(maxHP, p.hp + 1)
+      if (g.shards.filter((s) => s.taken).length % (g.core === 'bloom' ? 2 : 3) === 0)
+        p.hp = Math.min(maxHP, p.hp + 1)
       emit('collect', s.x, s.y)
     }
   }
@@ -227,10 +241,11 @@ export function tick(g, keys, emit = () => {}) {
   }
   for (const b of g.bullets) {
     if (b.life <= 0) continue
-    b.x += step * b.vx
-    b.vy -= (b.gravity || 0) * step
-    b.y += step * b.vy
-    b.life -= step
+    const flight = b.hostile && g.core === 'frost' ? step * 0.8 : step
+    b.x += flight * b.vx
+    b.vy -= (b.gravity || 0) * flight
+    b.y += flight * b.vy
+    b.life -= flight
     if (platforms.some(([a, end, h]) => b.x >= a && b.x <= end && b.y < h && b.y > h - 1.7)) {
       b.life = 0
       emit('hit', b.x, b.y)
@@ -273,11 +288,21 @@ export function tick(g, keys, emit = () => {}) {
 }
 
 export function retryBoss(previous) {
-  const g = createGame(previous.level, previous.pilot)
+  const g = createGame(previous.level, previous.pilot, previous.core)
+  g.time = previous.time
   g.shards = previous.shards.map((s) => ({ ...s }))
   g.checkpoint = g.platforms.length - 1
   g.hero.x = g.boss.left + 2
   g.hero.y = g.boss.h
   updateBoss(g, 0, () => {})
   return g
+}
+
+export function resumeArena(checkpoint) {
+  const g = createGame(checkpoint.level, checkpoint.unit, checkpoint.core)
+  g.time = checkpoint.seconds
+  g.shards.forEach((s, i) => {
+    s.taken = checkpoint.chips.includes(i)
+  })
+  return retryBoss(g)
 }

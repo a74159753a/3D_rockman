@@ -17,12 +17,12 @@ function play(id) {
 }
 $('#log').addEventListener('close', () => recording.pause())
 $('#narrate').onclick = () => play('prologue')
-function mute() {
-  recording.muted = !recording.muted
+export function setVoice(enabled) {
+  recording.muted = !enabled
   for (const el of document.querySelectorAll('[data-voice]'))
     el.textContent = recording.muted ? '配音關閉' : '配音開啟'
 }
-for (const el of document.querySelectorAll('[data-voice]')) el.onclick = mute
+
 export function skip() {
   if (!shot) return
   recording.pause()

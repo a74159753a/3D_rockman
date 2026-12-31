@@ -1,4 +1,5 @@
 """Smoke-test real button clicks in the standalone ZIP with and without WebGL."""
+import json
 from pathlib import Path
 from shutil import which
 from zipfile import ZipFile
@@ -19,6 +20,7 @@ def exercise(chromium, html, webgl):
     page.on('request', lambda r: errors.append(r.url[:120]) if r.url.startswith('http') else None)
     page.set_default_timeout(60000)
     page.set_content(html)
+    page.locator('#enter').click()
     if not webgl:
         # Reject one startup before any view is committed. A second real
         # click must still start the simulation and the animation loop.
@@ -73,6 +75,28 @@ def exercise(chromium, html, webgl):
         page.locator('#select').click()
         page.locator('#hangar').wait_for()
         print(f'Passed WebGL={webgl}, pilot={index}, manual={manual}', flush=True)
+    if not webgl:
+        # This origin has no persistent storage. Export and re-import a
+        # portable save, then launch the saved encounter, not a new mission.
+        page.click('#hangar [data-records]')
+        with page.expect_download() as event:
+            page.click('#export')
+        save = json.loads(event.value.path().read_text())
+        assert save['data']['unit'] == 2
+        save['data'].update(cleared=list(range(9)), checkpoint={
+            'level': 9, 'unit': 2, 'seconds': 20, 'chips': [0, 2, 3], 'core': 'tide',
+        })
+        page.set_input_files('#save-file', {
+            'name': 'test.json', 'mimeType': 'application/json', 'buffer': json.dumps(save).encode(),
+        })
+        page.locator('#save-status', has_text='存檔已合併').wait_for()
+        page.keyboard.press('Escape')
+        page.click('#continue-arena')
+        page.click('#skip')
+        page.locator('#boss', has_text='1 / 3').wait_for()
+        assert page.inner_text('#total') == '03'
+        assert '潮汐護盾' in page.inner_text('#active-core')
+        print('Passed portable save and final arena resume', flush=True)
     assert not errors, errors
     browser.close()
 

@@ -1,0 +1,148 @@
+// Campaign data survives changes to meshes, renderers and scene objects.
+// IDs follow campaign.js. Only completed main missions grant equipment.
+import { pilots, stages, unlocked } from './campaign.js'
+
+export const cores = [
+  { id: 'wind', name: '疾風推進', effect: '衝刺冷卻從 0.72 秒縮短為 0.50 秒。' },
+  { id: 'forge', name: '熔火破甲', effect: '首領生命剩四分之一時，每次命中額外造成 1 點傷害。' },
+  { id: 'tide', name: '潮汐護盾', effect: '出擊與進入首領戰時各獲得一次防護，無法抵擋墜落。' },
+  { id: 'frost', name: '極寒力場', effect: '敵方彈體的飛行速度降低 20%。' },
+  { id: 'bloom', name: '再生纖維', effect: '每收集 2 枚晶片回復一格生命。' },
+  { id: 'arc', name: '雷弧絕緣', effect: '受傷後的無敵時間從 1.25 秒延長至 1.8 秒。' },
+  { id: 'anchor', name: '地錨緩衝', effect: '墜落時只失去一格生命。' },
+  { id: 'echo', name: '回聲感應', effect: '晶片的水平拾取範圍加倍。' },
+]
+const key = 'skyrelay.echoes.2'
+const legacy = 'skyrelay.echoes.1'
+const positive = (n) => Number.isFinite(n) && n > 0 && n < 1e9
+const validLevel = (i, cleared) => Number.isInteger(i) && unlocked(i, cleared)
+const validUnit = (i) => Number.isInteger(i) && !!pilots[i]
+const owns = (id, cleared) => cores.some((c, i) => c.id === id && cleared.includes(i))
+
+export function normalize(raw = {}) {
+  const cleared = []
+  for (let i = 0; i < stages.length; i++) {
+    if (Array.isArray(raw.cleared) && raw.cleared.includes(i) && unlocked(i, cleared)) cleared.push(i)
+  }
+  const records = {}
+  for (const i of cleared) {
+    const r = raw.records?.[i]
+    if (r && positive(r.seconds) && Number.isInteger(r.chips) && r.chips >= 0 && r.chips <= 18)
+      records[i] = { seconds: r.seconds, chips: r.chips }
+  }
+  const c = raw.checkpoint
+  let checkpoint = null
+  if (
+    c &&
+    validLevel(c.level, cleared) &&
+    validUnit(c.unit) &&
+    positive(c.seconds) &&
+    Array.isArray(c.chips) &&
+    c.chips.every((i) => Number.isInteger(i) && i >= 0 && i < 18)
+  ) {
+    checkpoint = {
+      level: c.level,
+      unit: c.unit,
+      seconds: c.seconds,
+      chips: [...new Set(c.chips)],
+      core: owns(c.core, cleared) ? c.core : null,
+    }
+  }
+  return {
+    cleared,
+    records,
+    checkpoint,
+    level: validLevel(raw.level, cleared) ? raw.level : 0,
+    unit: validUnit(raw.unit) ? raw.unit : 0,
+    core: owns(raw.core, cleared) ? raw.core : null,
+    endings: cleared.includes(9)
+      ? pilots.flatMap((_, i) => (Array.isArray(raw.endings) && raw.endings.includes(i) ? [i] : []))
+      : [],
+    sound: raw.sound !== false,
+    voice: raw.voice !== false,
+    compatible: raw.compatible === true,
+  }
+}
+
+export function loadProgress() {
+  for (const name of [key, legacy]) {
+    try {
+      const raw = JSON.parse(localStorage.getItem(name))
+      if (Array.isArray(raw?.cleared)) return normalize(raw)
+    } catch {
+      // A broken current save may still have a readable legacy copy.
+    }
+  }
+  return normalize()
+}
+export function persist(data) {
+  try {
+    localStorage.setItem(key, JSON.stringify(data))
+    return true
+  } catch {
+    return false
+  }
+}
+export function backup(data) {
+  return JSON.stringify({ format: key, data }, null, 2)
+}
+export function restore(current, text) {
+  const file = JSON.parse(text)
+  if (file?.format !== key || !Array.isArray(file.data?.cleared)) throw new Error('不支援的存檔')
+  const incoming = normalize(file.data)
+  // Merge achievements and keep the better result for each category.
+  const result = normalize({
+    ...incoming,
+    cleared: [...current.cleared, ...incoming.cleared],
+    endings: [...current.endings, ...incoming.endings],
+    checkpoint: current.checkpoint ?? incoming.checkpoint,
+    core: current.core ?? incoming.core,
+    sound: current.sound,
+    voice: current.voice,
+    compatible: current.compatible,
+  })
+  for (const [i, r] of Object.entries(current.records)) record(result, i, r.seconds, r.chips)
+  return result
+}
+function record(data, i, seconds, chips) {
+  const prev = data.records[i]
+  data.records[i] = {
+    seconds: Math.min(seconds, prev?.seconds ?? Infinity),
+    chips: Math.max(chips, prev?.chips ?? 0),
+  }
+}
+export function saveArena(data, g) {
+  if (!g.boss.active || g.boss.phase !== 0) return
+  data.checkpoint = {
+    level: g.level,
+    unit: g.pilot,
+    seconds: g.time,
+    core: g.core,
+    chips: g.shards.flatMap((s, i) => (s.taken ? [i] : [])),
+  }
+}
+export function completeMission(data, g) {
+  if (g.mode !== 'won' || !validLevel(g.level, data.cleared)) return ''
+  const i = g.level
+  const fresh = !data.cleared.includes(i)
+  if (fresh) data.cleared.push(i)
+  if (data.checkpoint?.level === i) data.checkpoint = null
+  if (i === 9 && !data.endings.includes(g.pilot)) data.endings.push(g.pilot)
+  record(data, i, g.time, g.shards.filter((s) => s.taken).length)
+  const messages = []
+  if (fresh && cores[i]) messages.push('獲得核心　' + cores[i].name)
+  if (fresh && i < 8 && unlocked(8, data.cleared)) messages.push('已解鎖　雅各外環')
+  if (fresh && i === 8) messages.push('已解鎖　方舟最深處')
+  if (i === 9) messages.push('戰役完成　結局紀錄 ' + data.endings.length + ' / 3')
+  return messages.join('\n')
+}
+export function clock(seconds) {
+  const ticks = Math.floor(seconds * 10)
+  return (
+    Math.floor(ticks / 600) +
+    ':' +
+    String(Math.floor(ticks / 10) % 60).padStart(2, '0') +
+    '.' +
+    (ticks % 10)
+  )
+}

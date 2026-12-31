@@ -1,47 +1,27 @@
+import { base } from './base.js'
+import { cores, saveArena, persist, completeMission } from './progress.js'
 import { pilots, stages, prologue, unlocked, fieldNotes, transmissions, finalComms } from './campaign.js'
 import { skies } from './sky.js'
 
 export const portraits = ['/crew0.png', '/crew1.png', '/crew2.png']
 export const number = (n) => String(n + 1).padStart(2, '0')
 const $ = (q) => document.querySelector(q)
-const key = 'skyrelay.echoes.1'
 const lock =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg>'
-export function hangar(deploy) {
-  let cleared = [],
-    unit = 0,
-    level = 0,
-    saved = true
-  try {
-    const data = JSON.parse(localStorage.getItem(key) || '{}')
-    for (let i = 0; i < 10; i++) if (data.cleared?.includes(i) && unlocked(i, cleared)) cleared.push(i)
-    if (Number.isInteger(data.unit) && pilots[data.unit]) unit = data.unit
-    if (Number.isInteger(data.level) && unlocked(data.level, cleared)) level = data.level
-    localStorage.setItem(key, JSON.stringify({ cleared, unit, level }))
-  } catch {
-    saved = false
+export function hangar(data, deploy) {
+  let saved = persist(data)
+  function save() {
+    saved = persist(data)
+    return saved
   }
-  function persist() {
-    try {
-      localStorage.setItem(key, JSON.stringify({ cleared, unit, level }))
-      saved = true
-    } catch {
-      saved = false
-    }
+  const menu = base(data, save, render)
+  function complete(game) {
+    const message = completeMission(data, game)
+    return save() ? message : message + '\n瀏覽器無法儲存進度，請匯出存檔。'
   }
-  function complete() {
-    const fresh = !cleared.includes(level)
-    if (fresh) cleared.push(level)
-    persist()
-    return !saved
-      ? '瀏覽器無法儲存進度'
-      : !fresh
-        ? ''
-        : level === 8
-          ? '已解鎖　方舟最深處'
-          : level < 8 && unlocked(8, cleared)
-            ? '已解鎖　雅各外環'
-            : ''
+  function arena(game) {
+    saveArena(data, game)
+    save()
   }
   $('#hangar').style.setProperty('--backdrop', 'url("' + skies[0] + '")')
   $('#chapter').textContent = prologue
@@ -57,7 +37,7 @@ export function hangar(deploy) {
     }
     el.append(thumb, document.createElement('span'))
     el.onclick = () => {
-      level = i
+      data.level = i
       render()
     }
     $('#tiles').append(el)
@@ -79,13 +59,15 @@ export function hangar(deploy) {
       p.skill +
       '</span></span>'
     el.onclick = () => {
-      unit = i
+      data.unit = i
       render()
     }
     $('#units').append(el)
     return el
   })
   function render() {
+    const { level, unit, cleared } = data
+    menu.update()
     $('#progress').textContent = '已完成　' + String(cleared.length).padStart(2, '0') + ' / 10'
     $('#storage').textContent = saved ? '進度自動儲存於此瀏覽器' : '無法儲存，進度僅保留至關閉遊戲'
     tiles.forEach((el, i) => {
@@ -112,13 +94,17 @@ export function hangar(deploy) {
     $('#enemy').textContent = (level === 8 ? '小王' : 'BOSS') + '　' + s.boss
     $('#dispatch').textContent = s.intro
     $('#rule').textContent = s.rule
+    $('#reward').textContent = cores[level]
+      ? (cleared.includes(level) ? '已取得　' : '首通獎勵　') + cores[level].name
+      : ''
   }
   function open() {
+    const { level, cleared } = data
     $('#hangar').hidden = false
     $('main').hidden = true
     if (cleared.includes(level)) {
       const next = stages.findIndex((_, i) => !cleared.includes(i) && unlocked(i, cleared))
-      if (next >= 0) level = next
+      if (next >= 0) data.level = next
     }
     render()
     $('#hangar').scrollTop = 0
@@ -129,18 +115,28 @@ export function hangar(deploy) {
     error.hidden = !message
     if (message) error.scrollIntoView({ block: 'nearest' })
   }
-  async function launch(button, compatible) {
+  async function launch(button, compatible, checkpoint = null) {
+    const { level, unit, core } = checkpoint ?? data
     if ($('#hangar').inert) return
-    if (!unlocked(level, cleared)) return
-    persist()
+    if (!unlocked(level, data.cleared)) return
+
     showError('')
     const label = button.innerHTML
     $('#hangar').inert = true
     button.textContent = '準備出擊…'
     try {
-      await deploy(level, unit, compatible, (text) => {
-        button.textContent = text
+      await deploy({
+        level,
+        unit,
+        compatible,
+        core,
+        checkpoint,
+        status: (text) => {
+          button.textContent = text
+        },
       })
+      Object.assign(data, { level, unit, compatible })
+      save()
       $('#hangar').hidden = true
       $('main').hidden = false
     } catch (error) {
@@ -153,7 +149,9 @@ export function hangar(deploy) {
   }
   $('#launch').onclick = (e) => launch(e.currentTarget, false)
   $('#compatible').onclick = (e) => launch(e.currentTarget, true)
+  $('#continue-arena').onclick = (e) => launch(e.currentTarget, data.compatible, data.checkpoint)
   $('#archive').onclick = () => {
+    const { cleared } = data
     $('#entries').innerHTML =
       '<h3>序章　月面的雜音</h3><p>' +
       fieldNotes[0] +
@@ -186,5 +184,6 @@ export function hangar(deploy) {
     $('#log').scrollTop = 0
   }
   open()
-  return { open, complete, showError }
+  $('#hangar').hidden = true
+  return { open, complete, showError, arena, showRecords: menu.showRecords }
 }

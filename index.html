@@ -8,7 +8,21 @@
     <link rel="icon" href="/pilot.png" />
   </head>
   <body>
-    <section id="hangar" aria-label="作戰部署">
+    <section id="title" aria-label="主選單">
+      <div class="eclipse" aria-hidden="true"><i></i></div>
+      <div class="title-content">
+        <div class="serial">LUNAR ORBIT　/　07</div>
+        <div class="wordmark">SKY <em>RELAY</em></div>
+        <div class="subtitle">月蝕回聲</div>
+        <nav aria-label="戰役">
+          <button id="enter">開始戰役</button>
+          <button data-records>戰績與存檔</button>
+          <button data-options>操作與設定</button>
+        </nav>
+        <div id="title-progress"></div>
+      </div>
+    </section>
+    <section id="hangar" aria-label="作戰部署" hidden>
       <div class="console">
         <div class="mast">
           <div class="identity">
@@ -20,16 +34,21 @@
             <strong>SKY <em>RELAY</em></strong
             ><b>月蝕回聲</b>
           </div>
-          <button id="archive">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
-              <path d="M4 3h13l3 3v15H4Z M8 8h7M8 12h8M8 16h5" /></svg
-            >劇情紀錄
-          </button>
+          <nav class="hub-nav">
+            <button id="home">主選單</button>
+            <button data-records>戰績與存檔</button>
+            <button id="archive">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                <path d="M4 3h13l3 3v15H4Z M8 8h7M8 12h8M8 16h5" /></svg
+              >劇情紀錄
+            </button>
+          </nav>
         </div>
         <div class="brief">
           <span>序章</span>
           <div id="chapter"></div>
         </div>
+        <div id="arena-banner" hidden><span></span><button id="continue-arena">續戰首領　›</button></div>
         <div class="columns">
           <section class="missions">
             <div class="row-title">
@@ -41,7 +60,7 @@
           <section class="pilots">
             <div class="row-title">
               <h2>出擊角色</h2>
-              <div>UNIT SELECT</div>
+              <button id="equipment">裝備核心</button>
             </div>
             <div id="units"></div>
           </section>
@@ -51,6 +70,7 @@
             <div class="order-heading"><strong id="target"></strong><span id="enemy"></span></div>
             <div id="dispatch"></div>
             <div id="rule"></div>
+            <div id="reward"></div>
           </div>
           <div class="launch-options">
             <button id="launch">開始任務 <span>❯❯</span></button>
@@ -61,6 +81,58 @@
         <div class="foot"><span>《洛克人 X8》非官方後日談</span><span id="storage"></span></div>
       </div>
     </section>
+    <dialog id="cores" class="terminal">
+      <form method="dialog"><button aria-label="關閉">✕</button></form>
+      <h2>裝備核心</h2>
+      <p>每擊破一座中繼站的首領，三名角色都能使用該核心。每次出擊可裝備一枚。</p>
+      <div id="core-grid"></div>
+      <button id="unequip">卸下核心</button>
+    </dialog>
+    <dialog id="records" class="terminal">
+      <form method="dialog"><button aria-label="關閉">✕</button></form>
+      <h2>戰績與存檔</h2>
+      <p id="summary"></p>
+      <table>
+        <thead>
+          <tr>
+            <th>任務</th>
+            <th>最快通關</th>
+            <th>最多晶片</th>
+          </tr>
+        </thead>
+        <tbody id="scores"></tbody>
+      </table>
+      <div id="endings"></div>
+      <div class="transfer">
+        <button id="export">匯出存檔</button>
+        <button id="import">匯入存檔</button>
+        <input id="save-file" type="file" accept=".json,application/json" hidden />
+      </div>
+      <p id="save-status" role="status"></p>
+    </dialog>
+    <dialog id="options" class="terminal">
+      <form method="dialog"><button aria-label="關閉">✕</button></form>
+      <h2>操作與設定</h2>
+      <p>向右通過平台，擊破首領。前八關可自由選擇，每關首次通關可解鎖一枚核心。</p>
+      <dl>
+        <dt>A / D　或　← / →</dt>
+        <dd>移動與轉身</dd>
+        <dt>Space</dt>
+        <dd>跳躍，傑洛可二段跳</dd>
+        <dt>J</dt>
+        <dd>攻擊，按住可集氣、連斬或連射</dd>
+        <dt>WASD　或　方向鍵</dt>
+        <dd>控制雙槍射擊方向</dd>
+        <dt>Shift</dt>
+        <dd>地面或空中衝刺</dd>
+        <dt>Esc</dt>
+        <dd>暫停或跳過過場</dd>
+      </dl>
+      <div class="transfer">
+        <button data-sound>音效開啟</button><button data-voice>配音開啟</button>
+      </div>
+      <p>若 3D 畫面無法啟動，請在選關畫面按「相容模式出擊」。手機可橫放使用觸控按鈕。</p>
+    </dialog>
     <dialog id="log">
       <form method="dialog"><button aria-label="關閉">✕</button></form>
       <h2>劇情紀錄</h2>
@@ -96,6 +168,7 @@
           </button>
         </div>
       </header>
+      <div id="active-core" hidden></div>
       <div id="weapon" hidden></div>
       <section id="cinema" hidden>
         <nav>
@@ -131,10 +204,11 @@
           <h1></h1>
           <p></p>
           <button id="resume">繼續遊戲</button>
+          <button id="report" hidden>查看戰役總結</button>
           <button id="select">返回選關</button>
           <button id="retry">重試首領戰</button>
           <button id="restart">重新挑戰</button>
-          <button data-voice>配音開啟</button><button id="audio">音效開啟</button>
+          <button data-voice>配音開啟</button><button id="audio" data-sound>音效開啟</button>
         </div>
       </section>
     </main>

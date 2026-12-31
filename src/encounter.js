@@ -122,6 +122,7 @@ export function updateBoss(g, dt, hurt) {
     if (p.ground && p.x >= b.left + 0.5) {
       b.active = true
       p.hp = 8
+      p.shield = g.core === 'tide'
       p.immune = 1
       g.bullets = []
       g.hazards = []
@@ -149,6 +150,7 @@ export function updateBoss(g, dt, hurt) {
 
 export function hit(g, target, damage, emit) {
   if (!target.hp) return
+  if (g.core === 'forge' && target === g.boss && target.hp <= target.max / 4) damage++
   target.hp = Math.max(0, target.hp - damage)
   target.flash = 0.09
   emit(target.hp ? 'hit' : 'explode', target.x, target.y)

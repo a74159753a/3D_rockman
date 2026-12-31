@@ -1,0 +1,176 @@
+import { pilots, stages, unlocked } from './campaign.js'
+import { cores, backup, restore, clock } from './progress.js'
+import { setVoice } from './cinema.js'
+import { skies } from './sky.js'
+
+const $ = (s) => document.querySelector(s)
+const pad = (i) => String(i + 1).padStart(2, '0')
+
+// All menus share the same in-memory campaign, including when storage
+// is unavailable. Values read from a backup are never rendered as HTML.
+export function base(data, save, refresh) {
+  const title = $('#title')
+  title.style.setProperty('--sky', 'url("' + skies[0] + '")')
+  function update() {
+    $('#enter').textContent =
+      data.cleared.length === 10
+        ? '重遊戰役'
+        : data.checkpoint || data.cleared.length
+          ? '繼續戰役'
+          : '開始戰役'
+    $('#title-progress').textContent = data.checkpoint
+      ? '首領存檔　' + stages[data.checkpoint.level].name
+      : '任務進度　' + String(data.cleared.length).padStart(2, '0') + ' / 10'
+    $('#equipment').textContent =
+      '核心　' + (cores.find((c) => c.id === data.core)?.name ?? '未裝備') + '　›'
+    $('#arena-banner').hidden = !data.checkpoint
+    if (data.checkpoint) {
+      const c = data.checkpoint
+      $('#arena-banner span').textContent =
+        '首領存檔　' +
+        stages[c.level].boss +
+        '　／　' +
+        pilots[c.unit].name +
+        '　／　' +
+        (cores.find((item) => item.id === c.core)?.name ?? '未裝備')
+    }
+  }
+  $('#home').onclick = () => {
+    update()
+    $('#hangar').hidden = true
+    title.hidden = false
+    $('#enter').focus()
+  }
+  $('#enter').onclick = () => {
+    title.hidden = true
+    $('#hangar').hidden = false
+    $('#hangar').scrollTop = 0
+  }
+  window.addEventListener('keydown', (e) => {
+    if (
+      e.key === 'Enter' &&
+      !title.hidden &&
+      !document.querySelector('dialog[open]') &&
+      e.target === document.body
+    )
+      $('#enter').click()
+  })
+  document.querySelector('[data-options]').onclick = () => $('#options').showModal()
+  function audio() {
+    setVoice(data.voice)
+    for (const b of document.querySelectorAll('[data-sound]'))
+      b.textContent = data.sound ? '音效開啟' : '音效關閉'
+  }
+  audio()
+  for (const name of ['sound', 'voice'])
+    for (const b of document.querySelectorAll('[data-' + name + ']')) {
+      b.onclick = () => {
+        data[name] = !data[name]
+        audio()
+        save()
+      }
+    }
+  const grid = $('#core-grid')
+  function equip(id) {
+    data.core = id
+    save()
+    refresh()
+    $('#cores').close()
+  }
+  $('#equipment').onclick = () => {
+    grid.replaceChildren()
+    for (const [i, core] of cores.entries()) {
+      const b = document.createElement('button')
+      b.disabled = !data.cleared.includes(i)
+      b.setAttribute('aria-pressed', core.id === data.core)
+      b.style.setProperty('--tint', stages[i].color)
+      b.innerHTML =
+        '<span>' +
+        pad(i) +
+        '　' +
+        stages[i].name +
+        '</span><strong>' +
+        core.name +
+        '</strong><span>' +
+        core.effect +
+        '</span><b>' +
+        (b.disabled ? '未取得' : data.core === core.id ? '已裝備' : '裝備　›') +
+        '</b>'
+      b.onclick = () => equip(core.id)
+      grid.append(b)
+    }
+    $('#unequip').disabled = !data.core
+    $('#cores').showModal()
+    $('#cores').scrollTop = 0
+  }
+  $('#unequip').onclick = () => equip(null)
+
+  function records() {
+    const total = Object.values(data.records).reduce((sum, r) => sum + r.chips, 0)
+    $('#summary').textContent =
+      (data.cleared.includes(9) ? '戰役完成　／　' : '') +
+      '任務 ' +
+      data.cleared.length +
+      ' / 10　　晶片 ' +
+      total +
+      ' / 180'
+    $('#scores').replaceChildren()
+    stages.forEach((s, i) => {
+      const r = data.records[i]
+      const tr = document.createElement('tr')
+      for (const v of [
+        pad(i) + '　' + (unlocked(i, data.cleared) ? s.name : '隱藏任務'),
+        r ? clock(r.seconds) : data.cleared.includes(i) ? '已完成' : '—',
+        r ? r.chips + ' / 18' : '—',
+      ]) {
+        const cell = document.createElement('td')
+        cell.textContent = v
+        tr.append(cell)
+      }
+      $('#scores').append(tr)
+    })
+    $('#endings').textContent = data.cleared.includes(9)
+      ? pilots
+          .map((p, i) => p.name + '　' + (data.endings.includes(i) ? p.line : '尚未取得結局'))
+          .join('\n')
+      : ''
+  }
+  function showRecords() {
+    records()
+    $('#save-status').textContent =
+      '更新遊戲前可先匯出存檔。匯入會合併通關紀錄並保留較佳成績，優先保留目前的首領存檔。'
+    $('#records').showModal()
+    $('#records').scrollTop = 0
+  }
+  for (const b of document.querySelectorAll('[data-records]')) b.onclick = showRecords
+  $('#export').onclick = () => {
+    const a = document.createElement('a')
+    const url = URL.createObjectURL(new Blob([backup(data)], { type: 'application/json' }))
+    a.href = url
+    a.download = 'SkyRelay-Save.json'
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 3000)
+  }
+  const input = $('#save-file')
+  $('#import').onclick = () => input.click()
+  input.onchange = async () => {
+    const file = input.files[0]
+    if (!file) return
+    try {
+      if (file.size > 65536) throw new Error('File too large')
+      const merged = restore(data, await file.text())
+      Object.assign(data, merged)
+      const saved = save()
+      refresh()
+      records()
+      $('#save-status').textContent = saved
+        ? '存檔已合併。'
+        : '存檔已合併。瀏覽器無法儲存，離開前請匯出。'
+    } catch {
+      $('#save-status').textContent = '無法讀取，請選擇由本遊戲匯出的 JSON 存檔。'
+    } finally {
+      input.value = ''
+    }
+  }
+  return { update, showRecords }
+}

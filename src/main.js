@@ -3,9 +3,11 @@ import { film, filming, skip, cameraShot } from './cinema.js'
 import { chargeTime, cuts } from './weapons.js'
 import './style.css'
 import './hangar.css'
+import './base.css'
+import { loadProgress, cores, clock } from './progress.js'
 import { hangar, number, portraits } from './hangar.js'
 import { pilots, stages, forms } from './campaign.js'
-import { createGame, retryBoss, tick, step, dashDelay, maxHP } from './game.js'
+import { createGame, retryBoss, tick, step, resumeArena, maxHP } from './game.js'
 import { loadRig } from './rig.js'
 import { makeView } from './view.js'
 import { canvasView } from './canvasView.js'
@@ -95,9 +97,10 @@ async function recover(error) {
   }
 }
 
-const hub = hangar(async (level, unit, compatible, status) => {
+const data = loadProgress()
+const hub = hangar(data, async ({ level, unit, compatible, status, core, checkpoint }) => {
   enableSound()
-  const next = createGame(level, unit)
+  const next = checkpoint ? resumeArena(checkpoint) : createGame(level, unit, core)
   const ready = await prepare(next, compatible, status)
   game = next
   view = ready
@@ -110,20 +113,19 @@ const hub = hangar(async (level, unit, compatible, status) => {
   $('#boss').hidden = true
   $('#attackHint').textContent = ['長按集氣，放開開砲', '五連斬', '方向鍵瞄準'][unit]
   $('[data-action="fire"]').textContent = unit === 2 ? '拖射' : '攻擊'
-  shownPhase = -1
+  shownPhase = checkpoint ? 0 : -1
   menu('ready')
-  film(game, 'start', () => menu('ready'))
+  film(game, checkpoint ? 'boss' : 'start', () => menu('ready'))
 })
 const health = Array.from({ length: maxHP }, () => $('.health').appendChild(document.createElement('i')))
 
-let muted = false,
-  shownPhase = -1,
+let shownPhase = -1,
   drag,
   aim,
   notice
 function effect(type, x, y, dir, detail) {
   view.effect(type, x, y, dir, detail)
-  if (!muted) sound(type, detail)
+  if (data.sound) sound(type, detail)
 }
 const actions = {
   KeyA: 'left',
@@ -182,7 +184,13 @@ function menu(mode) {
     won: final ? '終章・黎明' : level === 7 ? '訊號回收' : '任務完成',
     lost: '任務失敗',
   }[mode]
-  const stats = '能量晶片　' + game.shards.filter((s) => s.taken).length + ' / ' + game.shards.length
+  const stats =
+    '任務時間　' +
+    clock(game.time) +
+    '　／　晶片　' +
+    game.shards.filter((s) => s.taken).length +
+    ' / ' +
+    game.shards.length
   $('main .panel p').textContent =
     mode === 'paused'
       ? pilots[pilot].skill +
@@ -195,6 +203,7 @@ function menu(mode) {
           stats +
           (notice ? '\n' + notice : '')
         : stats
+  $('#report').hidden = mode !== 'won' || !final
   $('#resume').hidden = mode !== 'paused'
   $('#retry').hidden = mode !== 'lost' || !boss.active
   $('#select').textContent = mode === 'won' ? '返回選關　›' : '返回選關'
@@ -214,7 +223,7 @@ function pause() {
 $('#pause').onclick = $('#resume').onclick = pause
 $('#restart').onclick = () => {
   shownPhase = -1
-  game = createGame(game.level, game.pilot)
+  game = createGame(game.level, game.pilot, game.core)
   menu('ready')
 }
 $('#retry').onclick = () => {
@@ -228,9 +237,9 @@ $('#select').onclick = () => {
   game = view = null
   hub.open()
 }
-$('#audio').onclick = () => {
-  muted = !muted
-  $('#audio').textContent = muted ? '音效關閉' : '音效開啟'
+$('#report').onclick = () => {
+  $('#select').click()
+  if (!game) hub.showRecords()
 }
 window.addEventListener('keydown', (e) => {
   if (!game) return
@@ -296,14 +305,23 @@ function frame(now) {
     if (!filming()) {
       if (game.mode === 'lost') menu('lost')
       else if (game.mode === 'won') {
-        notice = hub.complete()
+        notice = hub.complete(game)
         film(game, 'end', () => menu('won'))
       } else if (game.boss.active && game.boss.phase !== shownPhase) {
+        if (game.boss.phase === 0) hub.arena(game)
         shownPhase = game.boss.phase
         film(game, 'boss', () => {})
       }
     }
     const p = game.hero
+    const badge = $('#active-core')
+    badge.hidden = !game.core
+    if (game.core) {
+      const label =
+        cores.find((c) => c.id === game.core).name +
+        (game.core === 'tide' ? (p.shield ? '　◆' : '　◇') : '')
+      if (badge.textContent !== label) badge.textContent = label
+    }
     const weapon = $('#weapon')
     weapon.hidden = !(p.combo || p.charge > 0.12)
     if (!weapon.hidden)
@@ -313,7 +331,7 @@ function frame(now) {
           ? '滿能量　放開開砲'
           : '集氣　' + Math.floor((100 * p.charge) / chargeTime) + '%'
     health.forEach((h, i) => h.classList.toggle('empty', i >= game.hero.hp))
-    $('.power i').style.transform = 'scaleX(' + (1 - game.hero.cooldown / dashDelay) + ')'
+    $('.power i').style.transform = 'scaleX(' + (1 - game.hero.cooldown / game.dashDelay) + ')'
     $('#total').textContent = String(game.shards.filter((s) => s.taken).length).padStart(2, '0')
     const b = game.boss
     $('#hint').style.opacity = game.time > 4 || b.active ? '0' : '1'
