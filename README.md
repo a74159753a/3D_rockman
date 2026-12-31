@@ -12,7 +12,7 @@
 
 [下載離線角色檢視器 ZIP](https://github.com/a74159753a/3D_rockman/raw/refs/heads/main/downloads/SkyRelay-Studio.zip) · [Blender 原檔、GLB 和動作說明](art/characters/README.md)
 
-解壓縮後開啟 `SkyRelay-Studio.html`，可旋轉三名角色、顯示骨架、拖曳時間軸檢視六段動作。新版模型目前獨立展示，遊戲試玩版仍使用原有模型。
+在 Windows 對 ZIP 按右鍵，選「解壓縮全部」，再用 Chrome 或 Edge 開啟新資料夾裡的 `SkyRelay-Studio.html`。可旋轉三名角色、顯示骨架、拖曳時間軸檢視六段動作。若畫面空白，按展示區左下角的「改用相容模式」。新版模型目前獨立展示，遊戲試玩版仍使用原有模型。
 
 ![新版角色的 GLB 渲染畫面](docs/models/lineup.png)
 

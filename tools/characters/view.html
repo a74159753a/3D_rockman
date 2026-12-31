@@ -20,6 +20,7 @@
         margin: 0;
         background: #0e1721;
         color: #f1f6fc;
+        height: 100vh;
         height: 100dvh;
         display: grid;
         grid-template-columns: clamp(300px, 26vw, 410px) auto;
@@ -146,6 +147,60 @@
         background: radial-gradient(ellipse at 50% 48%, #f2f2ec 0, #b5c3ce 84%, #95a8b8);
         color: #152538;
       }
+      #surface,
+      #poster {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+      }
+      #surface {
+        touch-action: none;
+      }
+      #poster {
+        pointer-events: none;
+      }
+      #status {
+        position: absolute;
+        bottom: 12%;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        background: #0e1721ef;
+        color: white;
+        padding: 10px 14px;
+        width: max-content;
+        max-width: 95%;
+        font-size: 14px;
+        border-radius: 6px;
+      }
+      #status[hidden],
+      canvas[hidden],
+      #poster[hidden] {
+        display: none;
+      }
+      #status button {
+        padding: 6px 10px;
+        white-space: nowrap;
+        color: #82daff;
+      }
+      #mode {
+        font-size: 12px;
+        padding: 4px 6px;
+        margin-left: 6px;
+      }
+      #mode:disabled {
+        cursor: default;
+      }
+      @media (max-width: 1000px) {
+        #help {
+          display: none;
+        }
+      }
       canvas {
         width: 100%;
         height: 100%;
@@ -180,18 +235,12 @@
         pointer-events: none;
       }
       #meta {
+        pointer-events: auto;
         left: 3%;
         font: 600 12px monospace;
       }
       #help {
         right: 3%;
-      }
-      #notice {
-        position: absolute;
-        top: 46%;
-        left: 12%;
-        width: 76%;
-        text-align: center;
       }
       @media (max-height: 710px) and (min-width: 761px) {
         aside {
@@ -306,15 +355,36 @@
       </footer>
     </aside>
     <main>
-      <canvas></canvas>
+      <div id="surface"><canvas id="gpu"></canvas><canvas id="cpu" hidden></canvas></div>
+      <img id="poster" src="../../docs/models/lineup.png" alt="艾克斯、傑洛與艾克賽爾的模型預覽" />
       <div id="views">
         <button>正面</button><button>右側</button><button>背面</button><button>近景</button
         ><button>重設</button>
       </div>
-      <div id="notice">載入模型中…</div>
-      <div id="meta"></div>
+      <div id="status" role="status">
+        <span id="notice"
+          >若只看見預覽圖，請解壓縮後使用新版 Chrome 或 Edge 開啟，並允許 JavaScript。</span
+        >
+        <button id="retry" hidden>重新載入</button>
+      </div>
+      <div id="meta"><span id="stats"></span><button id="mode" hidden>改用相容模式</button></div>
       <div id="help">拖曳旋轉　滾輪縮放　右鍵平移</div>
     </main>
+    <script>
+      // Keep the preview and a recovery path even if the main bundle cannot run.
+      ;(function () {
+        var text = document.getElementById('notice')
+        var retry = document.getElementById('retry')
+        text.textContent = '正在準備 3D 展示間…'
+        retry.onclick = function () {
+          location.reload()
+        }
+        window.studioStartup = setTimeout(function () {
+          text.textContent = '展示間未啟動。請完整解壓縮新版 ZIP，再以最新的 Chrome 或 Edge 開啟。'
+          retry.hidden = false
+        }, 20000)
+      })()
+    </script>
     <script type="module" src="./viewer.js"></script>
   </body>
 </html>

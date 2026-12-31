@@ -1,3 +1,4 @@
+import { softwareRenderer } from './software.js'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
@@ -29,21 +30,51 @@ const pilots = [
 const $ = (s) => document.querySelector(s)
 const display = $('main'),
   notice = $('#notice'),
-  canvas = $('canvas')
+  surface = $('#surface'),
+  statusPanel = $('#status'),
+  retry = $('#retry'),
+  mode = $('#mode'),
+  poster = $('#poster')
+function report(message, canRetry = false) {
+  notice.textContent = message
+  statusPanel.hidden = false
+  retry.hidden = !canRetry
+}
+let render,
+  compat = false,
+  firstFrame = false,
+  request = 0,
+  watchdog
+function gpuRenderer() {
+  const canvas = $('#gpu')
+  const context = canvas.getContext('webgl2', { antialias: true, alpha: true })
+  if (
+    !context ||
+    !(
+      context.getExtension('EXT_color_buffer_float') ||
+      context.getExtension('EXT_color_buffer_half_float')
+    )
+  )
+    return null
+  const render = new T.WebGLRenderer({ canvas, context, antialias: true, alpha: true })
+  render.debug.onShaderError = () => {
+    throw new Error('WebGL 著色器無法執行')
+  }
+  render.setPixelRatio(Math.min(devicePixelRatio, 1.5))
+  render.toneMapping = T.ACESFilmicToneMapping
+  render.toneMappingExposure = 0.97
+  render.shadowMap.enabled = true
+  render.shadowMap.type = T.PCFSoftShadowMap
+  const room = new RoomEnvironment()
+  const pmrem = new T.PMREMGenerator(render)
+  scene.environment = pmrem.fromScene(room, 0.05).texture
+  room.dispose()
+  pmrem.dispose()
+  scene.environmentIntensity = 0.55
+  return render
+}
 const scene = new T.Scene()
 const camera = new T.PerspectiveCamera(28, 1, 0.025, 50)
-const render = new T.WebGLRenderer({ canvas, antialias: true, alpha: true })
-render.setPixelRatio(Math.min(devicePixelRatio, 2))
-render.toneMapping = T.ACESFilmicToneMapping
-render.toneMappingExposure = 0.97
-render.shadowMap.enabled = true
-render.shadowMap.type = T.PCFSoftShadowMap
-const room = new RoomEnvironment()
-const pmrem = new T.PMREMGenerator(render)
-scene.environment = pmrem.fromScene(room, 0.05).texture
-room.dispose()
-pmrem.dispose()
-scene.environmentIntensity = 0.55
 const key = new T.DirectionalLight(0xffedd7, 2.04)
 key.position.set(-3, 5, 4)
 key.castShadow = true
@@ -60,7 +91,7 @@ const floor = new T.Mesh(new T.PlaneGeometry(20, 20), new T.ShadowMaterial({ opa
 floor.rotation.x = -Math.PI / 2
 floor.receiveShadow = true
 scene.add(key, rim, fill, floor)
-const controls = new OrbitControls(camera, canvas)
+const controls = new OrbitControls(camera, surface)
 controls.minDistance = 0.45
 controls.maxDistance = 10
 controls.autoRotateSpeed = 1.4
@@ -92,13 +123,29 @@ function reset(index) {
 function size() {
   dirty = true
   const { clientWidth: w, clientHeight: h } = display
+  if (!render || !w || !h) return
   render.setSize(w, h, false)
   camera.aspect = w / h
   camera.updateProjectionMatrix()
   reset(view)
 }
-new ResizeObserver(size).observe(display)
-size()
+function useCompatibility() {
+  if (compat) return
+  compat = true
+  mode.hidden = false
+  mode.textContent = '相容模式'
+  mode.disabled = true
+  $('#gpu').hidden = true
+  $('#cpu').hidden = false
+  render?.dispose?.()
+  scene.environment?.dispose()
+  scene.environment = null
+  render = softwareRenderer($('#cpu'))
+  size()
+}
+mode.onclick = useCompatibility
+$('#gpu').addEventListener('webglcontextlost', useCompatibility)
+
 function setPlaying(value) {
   playing = value
   $('#play').textContent = value ? 'Ⅱ' : '▶'
@@ -120,14 +167,34 @@ function skeleton() {
   press($('#bones'), bones)
   if (model) model.helper.visible = bones
 }
+async function modelBytes(name) {
+  const embedded = document.getElementById('data-' + name)
+  if (!embedded) {
+    const response = await fetch('../../art/characters/' + name + '.glb')
+    if (!response.ok) throw new Error('找不到模型檔')
+    return new Uint8Array(await response.arrayBuffer())
+  }
+  const text = embedded.textContent
+  if (Uint8Array.fromBase64) return Uint8Array.fromBase64(text)
+  // Do not materialize a JS array of ten million one-character strings.
+  const bytes = new Uint8Array(
+    (text.length / 4) * 3 - (text.endsWith('==') ? 2 : text.endsWith('=') ? 1 : 0),
+  )
+  for (let i = 0; i < text.length; i += 65536) {
+    const chunk = atob(text.slice(i, i + 65536))
+    const start = (i / 4) * 3
+    for (let j = 0; j < chunk.length; j++) bytes[start + j] = chunk.charCodeAt(j)
+  }
+  return bytes
+}
 async function load(index) {
   const name = pilots[index][0]
   const loader = new GLTFLoader()
-  const bytes = window.crew
-    ? Uint8Array.from(atob(window.crew[name]), (v) => v.charCodeAt(0))
-    : new Uint8Array(await (await fetch('../../art/characters/' + name + '.glb')).arrayBuffer())
-  const url = URL.createObjectURL(new Blob([bytes], { type: 'model/gltf-binary' }))
+  const bytes = await modelBytes(name)
+  if (bytes.length < 20 || new DataView(bytes.buffer).getUint32(8, true) !== bytes.length)
+    throw new Error('模型檔不完整')
   const glb = await loader.parseAsync(bytes.buffer, '')
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'model/gltf-binary' }))
   let tris = 0,
     rig
   glb.scene.traverse((o) => {
@@ -148,8 +215,17 @@ async function load(index) {
   return { ...glb, url, helper, tris, count: rig.bones.length, mixer: new T.AnimationMixer(glb.scene) }
 }
 async function choose(index) {
+  const ticket = ++request
   selected = index
-  notice.hidden = false
+  clearTimeout(watchdog)
+  firstFrame = false
+  poster.hidden = false
+  $('#stats').textContent = ''
+  report('正在解讀模型與貼圖…')
+  watchdog = setTimeout(() => {
+    if (ticket !== request || firstFrame) return
+    report('模型載入逾時。請重試，或重新下載完整 ZIP。', true)
+  }, 20000)
   const [name, title, action, desc, color] = pilots[index]
   document.documentElement.style.setProperty('--accent', color)
   document.querySelectorAll('nav button').forEach((el, i) => press(el, i === index))
@@ -159,14 +235,14 @@ async function choose(index) {
   $('h1').textContent = title
   $('p').textContent = desc
   $('#skill').textContent = action
-  notice.textContent = '載入模型中…'
+
   try {
     const result = await (memo[index] ??= load(index))
-    if (index !== selected) return
+    if (ticket !== request) return
     model = result
     $('#save').href = model.url
     $('#save').download = name + '.glb'
-    $('#meta').textContent =
+    $('#stats').textContent =
       name.toUpperCase() +
       '   /   ' +
       model.count +
@@ -177,10 +253,14 @@ async function choose(index) {
     mixer = model.mixer
     skeleton()
     animate(pose)
-    notice.hidden = true
+    report('正在繪製第一格…')
+    dirty = true
   } catch (error) {
+    if (ticket !== request) return
+    clearTimeout(watchdog)
+    current = null
     memo[index] = null
-    notice.textContent = '模型讀取失敗，請重新選擇角色。'
+    report('模型讀取失敗。請重試或重新下載完整 ZIP。', true)
     console.error(error)
   }
 }
@@ -210,7 +290,6 @@ slider.oninput = () => {
   current.time = Math.min(0.999999, slider.value / 1000) * current.getClip().duration
   mixer.update(0)
 }
-choose(0)
 controls.addEventListener('change', () => {
   dirty = true
 })
@@ -224,15 +303,59 @@ slider.addEventListener('input', () => {
   dirty = true
 })
 const clock = new T.Clock()
-render.setAnimationLoop(() => {
-  const dt = Math.min(0.08, clock.getDelta())
+function frame() {
+  const dt = Math.min(0.1, clock.getDelta())
   if (!current) return
   if (playing) mixer.update(dt)
   controls.update(dt)
+  if (!playing && !controls.autoRotate && !dirty) return
   slider.value = (1000 * current.time) / current.getClip().duration
   $('output').textContent = current.time.toFixed(2) + 's'
-  if (playing || controls.autoRotate || dirty) {
+  try {
     render.render(scene, camera)
-    dirty = false
+  } catch (error) {
+    if (compat) throw error
+    console.warn('WebGL 無法繪製，改用相容模式', error)
+    useCompatibility()
+    return
   }
-})
+  dirty = false
+  if (!firstFrame) {
+    firstFrame = true
+    clearTimeout(watchdog)
+    notice.textContent = ''
+    statusPanel.hidden = true
+    poster.hidden = true
+  }
+}
+function loop() {
+  try {
+    frame()
+    requestAnimationFrame(loop)
+  } catch (error) {
+    clearTimeout(watchdog)
+    poster.hidden = false
+    report('無法繪製模型。請重新載入展示間。', true)
+    console.error(error)
+  }
+}
+try {
+  report('正在啟動 3D 畫面…')
+  try {
+    render = gpuRenderer()
+  } catch (error) {
+    console.warn('WebGL 啟動失敗', error)
+  }
+  if (!render) useCompatibility()
+  mode.hidden = false
+  if (window.ResizeObserver) new ResizeObserver(size).observe(display)
+  else window.addEventListener('resize', size)
+  size()
+  choose(0)
+  clearTimeout(window.studioStartup)
+  requestAnimationFrame(loop)
+} catch (error) {
+  clearTimeout(window.studioStartup)
+  report('展示間啟動失敗。請使用最新的 Chrome 或 Edge 重新載入。', true)
+  console.error(error)
+}

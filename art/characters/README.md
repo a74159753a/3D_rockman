@@ -6,7 +6,11 @@
 
 ## 查看模型
 
-解壓縮後，用支援 WebGL 2 的 Chrome 或 Edge 開啟 `SkyRelay-Studio.html`。三份 GLB 都隨檔附上，無須啟動伺服器。切換角色後，拖曳畫面旋轉、滾輪縮放、右鍵拖曳平移，或使用上方的鏡頭按鈕。選擇武器動作後可拖曳時間軸暫停，打開「骨架」檢查關節。按「下載 GLB」可另存目前的角色。
+在 Windows 對新版 ZIP 按右鍵，選「解壓縮全部」，再用 Chrome 或 Edge 開啟新資料夾裡的 `SkyRelay-Studio.html`。三份 GLB 都隨檔附上，無須啟動伺服器。
+
+啟動時會先顯示合照，接著出現可旋轉的艾克斯。若 WebGL 2 無法啟動，展示間會自動改用 CPU 繪製相同的模型。若畫面空白，也能按展示區左下角的「改用相容模式」。按鈕顯示「相容模式」時已完成切換，光影較簡化，動畫可能較慢。若出現錯誤提示，請按「重新載入」。
+
+切換角色後，拖曳畫面旋轉、滾輪縮放、右鍵拖曳平移，或使用上方的鏡頭按鈕。選擇武器動作後可拖曳時間軸暫停，打開「骨架」檢查關節。按「下載 GLB」可另存目前的角色。
 
 ![檢視器操作畫面](../../docs/models/studio.png)
 
@@ -36,3 +40,5 @@ node tools/characters/pack.js
 ```
 
 檢查程式會重開來源檔，檢查貼圖封裝、權重總和、每格頂點與腳底高度，再比對 GLB 的關節、動作與網格。離線檢視器輸出到 `dist/SkyRelay-Studio.html` 和 `downloads/SkyRelay-Studio.zip`。開發時也可執行 `npm run dev`，瀏覽 `/tools/characters/view.html`。
+
+若已安裝 Python Playwright 與 Chromium，可在打包後執行 `python3 tools/characters/check_studio.py`。它會離線讀取 ZIP，測試 WebGL 啟動、手動切換、停用 WebGL 時的三名角色繪製，以及模型損壞時的錯誤提示。
