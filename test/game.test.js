@@ -1,3 +1,4 @@
+import { stats } from '../src/training.js'
 import { routeAction } from '../src/exploration.js'
 import { unlocked, stages, pilots } from '../src/campaign.js'
 import test from 'node:test'
@@ -124,15 +125,26 @@ test('arena retry restores health but resets the final boss to phase one', () =>
 
 for (const [level, s] of stages.entries()) {
   for (const [unit, pilot] of pilots.entries()) {
-    for (const explore of [false, true])
+    for (const [explore, difficulty] of [
+      [false, 'normal'],
+      [true, 'normal'],
+      [true, 'easy'],
+      [true, 'hard'],
+    ])
       test(
         s.name +
           ' / ' +
           pilot.name +
+          ' / ' +
+          difficulty +
           (explore ? ' via the hidden wing' : ' via the main path') +
           ' defeats every form with player inputs',
         () => {
-          const g = start(level, unit)
+          const trained = difficulty !== 'normal'
+          const g = trained
+            ? createGame(level, unit, 'tide', stats(unit, [2, 2, 1], true), difficulty)
+            : createGame(level, unit)
+          g.mode = 'playing'
           const forms = new Set()
           for (let n = 0; g.mode === 'playing' && n < 6500; n++) {
             const { hero: p, boss: b } = g
@@ -157,7 +169,13 @@ for (const [level, s] of stages.entries()) {
               : Math.abs(dx) > distance || p.dir !== Math.sign(dx)
                 ? Math.sign(dx)
                 : 0
-            tick(g, { right: move === 1, left: move === -1, fire: unit !== 0 || n % 100 < 98, jump })
+            tick(g, {
+              right: move === 1,
+              left: move === -1,
+              fire: unit !== 0 || n % 100 < 98,
+              jump,
+              special: trained && b.active && !p.special && Math.abs(dx) < 8,
+            })
           }
           assert.equal(g.mode, 'won')
           assert.ok(g.route.saved)

@@ -1,3 +1,4 @@
+import { difficulties, difficultyOf } from './tactics.js'
 import { chipTotal } from './training.js'
 import { pilots, stages, unlocked } from './campaign.js'
 import { routes } from './exploration.js'
@@ -36,6 +37,8 @@ export function base(data, save, refresh) {
         '　／　' +
         pilots[m.unit].name +
         '　／　' +
+        difficultyOf(m.difficulty).name +
+        '　／　' +
         clock(m.seconds) +
         (m.cleared ? '　◆ 密室已完成' : '')
     $('#arena-banner').hidden = !data.checkpoint
@@ -46,6 +49,8 @@ export function base(data, save, refresh) {
         stages[c.level].boss +
         '　／　' +
         pilots[c.unit].name +
+        '　／　' +
+        difficultyOf(c.difficulty).name +
         '　／　' +
         (cores.find((item) => item.id === c.core)?.name ?? '未裝備')
     }
@@ -139,7 +144,14 @@ export function base(data, save, refresh) {
       const tr = document.createElement('tr')
       for (const v of [
         pad(i) + '　' + (unlocked(i, data.cleared) ? s.name : '隱藏任務'),
-        r ? clock(r.seconds) : data.cleared.includes(i) ? '已完成' : '—',
+        ...difficulties.map(({ id }) => {
+          const seconds = data.times[i]?.[id]
+          return seconds
+            ? clock(seconds)
+            : id === 'normal' && !r && data.cleared.includes(i)
+              ? '已完成'
+              : '—'
+        }),
         r ? r.chips + ' / 18' : '—',
         data.relics.includes(i) ? '◆' : '—',
       ]) {

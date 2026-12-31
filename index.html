@@ -48,6 +48,11 @@
           <span>序章</span>
           <div id="chapter"></div>
         </div>
+        <section id="battle-options" aria-label="作戰設定">
+          <div id="difficulty" role="group" aria-label="新任務難度"></div>
+          <span id="difficulty-info"></span>
+          <strong id="counter"></strong>
+        </section>
         <div id="mid-banner" hidden><span></span><button id="continue-mid">從中途繼續　›</button></div>
         <div id="arena-banner" hidden><span></span><button id="continue-arena">續戰首領　›</button></div>
         <div class="columns">
@@ -121,10 +126,15 @@
       <h2>戰績與存檔</h2>
       <p id="summary"></p>
       <table>
+        <caption>
+          各難度最快通關時間
+        </caption>
         <thead>
           <tr>
             <th>任務</th>
-            <th>最快通關</th>
+            <th>簡單</th>
+            <th>普通</th>
+            <th>困難</th>
             <th>最多晶片</th>
             <th>記憶片</th>
           </tr>
@@ -168,6 +178,11 @@
       <div class="transfer">
         <button data-sound>音效開啟</button><button data-voice>配音開啟</button>
       </div>
+      <p>
+        首領出招前會標示攻擊路線。對應弱點的特武命中時造成 1.5 倍傷害並打斷攻擊，首領會停頓 0.8
+        秒。生命降至 35% 時進入狂暴，攻擊間隔縮短並使用新招式。
+      </p>
+      <p>難度只套用於新任務，續玩沿用存檔的難度。各難度共用獎勵，分別計時。</p>
       <p>若 3D 畫面無法啟動，請在選關畫面按「相容模式出擊」。手機可橫放使用觸控按鈕。</p>
     </dialog>
     <dialog id="log">
@@ -222,6 +237,7 @@
       <section id="boss" hidden>
         <div><b></b><span></span></div>
         <i></i>
+        <div class="boss-info"><strong id="boss-state"></strong><em id="weakness"></em></div>
       </section>
       <section id="hint">
         <div><kbd>A</kbd><kbd>D</kbd>移動</div>

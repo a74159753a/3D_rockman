@@ -1,5 +1,6 @@
+import { difficulties, difficultyOf, tactics } from './tactics.js'
 import { workshop } from './workshop.js'
-import { loadout } from './training.js'
+import { kits, loadout } from './training.js'
 import { base } from './base.js'
 import { cores, saveRelay, saveArena, persist, completeMission } from './progress.js'
 import { pilots, stages, prologue, unlocked, fieldNotes, transmissions, finalComms } from './campaign.js'
@@ -32,6 +33,18 @@ export function hangar(data, deploy) {
   }
   $('#hangar').style.setProperty('--backdrop', 'url("' + skies[0] + '")')
   $('#chapter').textContent = prologue
+  const modes = difficulties.map((mode) => {
+    const button = document.createElement('button')
+    button.textContent = mode.name
+    button.dataset.difficulty = mode.id
+    button.onclick = () => {
+      data.difficulty = mode.id
+      save()
+      render()
+    }
+    $('#difficulty').append(button)
+    return button
+  })
   const tiles = stages.map((s, i) => {
     const el = document.createElement('button')
     if (i >= 8) el.className = 'secret'
@@ -74,6 +87,15 @@ export function hangar(data, deploy) {
   })
   function render() {
     const { level, unit, cleared } = data
+    modes.forEach((button) =>
+      button.setAttribute('aria-pressed', button.dataset.difficulty === data.difficulty),
+    )
+    $('#difficulty-info').textContent = difficultyOf(data.difficulty).info
+    const weaknesses = (level === 9 ? [0, 1, 2] : [0]).map((phase) => tactics(level, phase).weakness)
+    $('#counter').textContent =
+      (level === 9 ? '三階段弱點　' : '首領弱點　') + weaknesses.map((i) => kits[i].special).join(' → ')
+    if (!cleared.length) $('#counter').textContent += '（首通解鎖）'
+    $('#counter').classList.toggle('matched', cleared.length > 0 && weaknesses.includes(unit))
     menu.update()
     training.update()
     $('#progress').textContent = '已完成　' + String(cleared.length).padStart(2, '0') + ' / 10'

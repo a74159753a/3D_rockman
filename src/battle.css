@@ -1,0 +1,139 @@
+#battle-options,
+#difficulty {
+  display: flex;
+  align-items: center;
+}
+#battle-options {
+  flex-wrap: wrap;
+  gap: 0.55em 1em;
+  margin: -0.4em 0 1.2em;
+  padding: 0.55em 0.75em;
+  background: #081929cf;
+  border-block: 1px solid #5d90ae47;
+  font-size: 0.95em;
+}
+#difficulty {
+  gap: 0.35em;
+}
+#difficulty::before {
+  content: '任務難度';
+  letter-spacing: 0.1em;
+  color: #bcd2e5;
+  margin-right: 0.5em;
+}
+#difficulty button {
+  font-size: 1em;
+  padding: 0.32em 1.05em;
+  letter-spacing: 0.08em;
+  color: #c3d4e1;
+  border-color: #395471;
+  background: #0f2336;
+}
+#difficulty [aria-pressed='true'] {
+  color: #052031;
+  background: #74efff;
+  border-color: #abffff;
+}
+#difficulty [data-difficulty='hard'][aria-pressed='true'] {
+  background: #ffac7f;
+  border-color: #ffc5a3;
+}
+#difficulty [data-difficulty='easy'][aria-pressed='true'] {
+  background: #94f0bf;
+  border-color: #b8ffdd;
+}
+#difficulty-info {
+  color: #b6cadc;
+}
+#counter {
+  margin-left: auto;
+  color: #ffc180;
+}
+#counter.matched {
+  color: #73ffdc;
+}
+#records caption {
+  color: #adc6d9;
+  text-align: left;
+  font-size: 0.9em;
+  padding-bottom: 0.42em;
+}
+#boss {
+  width: min(62%, 610px);
+  border-radius: 0.4em;
+}
+#boss .boss-info {
+  font-size: 0.9em;
+  padding-top: 0.45em;
+  letter-spacing: 0.04em;
+  gap: 0.6em;
+}
+#weakness {
+  font-style: normal;
+  white-space: nowrap;
+}
+#boss-state {
+  color: #c7d7e7;
+}
+#boss.rage {
+  border-color: #ff5639;
+  box-shadow:
+    inset 4px 0 #ff5435,
+    0 0 18px #a9200340;
+}
+#boss.rage i {
+  background: linear-gradient(90deg, #ff3c19, #ff9738);
+}
+#boss.warning #boss-state,
+#boss.rage #boss-state {
+  color: #ffb476;
+}
+#boss.broken {
+  border-color: #67ffe8;
+  box-shadow: inset 4px 0 #67ffe8;
+}
+#boss.broken #boss-state {
+  color: #67ffe8;
+}
+@media (max-width: 980px) {
+  #difficulty-info {
+    display: none;
+  }
+  #battle-options {
+    margin-top: 0;
+  }
+}
+@media (max-width: 650px) {
+  #battle-options {
+    justify-content: center;
+  }
+  #counter {
+    margin: 0;
+    font-size: 0.9em;
+  }
+  #difficulty button {
+    padding: 0.42em 0.84em;
+  }
+  #boss {
+    width: 93%;
+    padding: 0.45em 0.84em;
+  }
+  #records table {
+    font-size: 0.87em;
+  }
+  #records td:first-child {
+    max-width: 7em;
+  }
+}
+@media (max-height: 510px) and (min-width: 651px) {
+  #boss {
+    top: 17%;
+    bottom: auto;
+    width: 48%;
+    padding: 0.4em 1em;
+    font-size: 11px;
+  }
+  #boss .boss-info {
+    padding-top: 0.2em;
+  }
+}

@@ -1,5 +1,6 @@
 // Campaign data survives changes to meshes, renderers and scene objects.
 // IDs follow campaign.js. Equipment can come from missions or exploration.
+import { difficulties, difficultyOf } from './tactics.js'
 import { relicCores } from './exploration.js'
 import { budget, validateTraining, spent } from './training.js'
 import { pilots, stages, unlocked } from './campaign.js'
@@ -29,10 +30,19 @@ export function normalize(raw = {}) {
     if (Array.isArray(raw.cleared) && raw.cleared.includes(i) && unlocked(i, cleared)) cleared.push(i)
   }
   const records = {}
+  const times = {}
   for (const i of cleared) {
     const r = raw.records?.[i]
-    if (r && positive(r.seconds) && Number.isInteger(r.chips) && r.chips >= 0 && r.chips <= 18)
+    if (r && positive(r.seconds) && Number.isInteger(r.chips) && r.chips >= 0 && r.chips <= 18) {
       records[i] = { seconds: r.seconds, chips: r.chips }
+      const byMode = {}
+      for (const { id } of difficulties) {
+        const t = raw.times?.[i]?.[id]
+        if (positive(t)) byMode[id] = t
+      }
+      // Saves before difficulty selection only stored an overall best.
+      times[i] = Object.keys(byMode).length ? byMode : { normal: r.seconds }
+    }
   }
   const relics = stages.flatMap((_, i) =>
     Array.isArray(raw.relics) && raw.relics.includes(i) && validLevel(i, cleared) ? [i] : [],
@@ -49,6 +59,7 @@ export function normalize(raw = {}) {
     ) {
       checkpoint = {
         level: c.level,
+        difficulty: difficultyOf(c.difficulty).id,
         unit: c.unit,
         seconds: c.seconds,
         chips: [...new Set(c.chips)],
@@ -62,6 +73,8 @@ export function normalize(raw = {}) {
   return {
     cleared,
     records,
+    times,
+    difficulty: difficultyOf(raw.difficulty).id,
     relics,
     midpoint: readSave(raw.midpoint, true),
     training: validateTraining(raw.training, { cleared, records }),
@@ -116,8 +129,12 @@ export function restore(current, text) {
     sound: current.sound,
     voice: current.voice,
     compatible: current.compatible,
+    difficulty: current.difficulty,
   })
   for (const [i, r] of Object.entries(current.records)) record(result, i, r.seconds, r.chips)
+  for (const [i, row] of Object.entries(current.times)) {
+    for (const [id, seconds] of Object.entries(row)) recordTime(result, i, id, seconds)
+  }
   // Allocations are alternatives, not cumulative purchases. Keep each
   // local build unless it is empty, then use that pilot's imported one.
   result.training = current.training.map((row, i) =>
@@ -132,9 +149,14 @@ function record(data, i, seconds, chips) {
     chips: Math.max(chips, prev?.chips ?? 0),
   }
 }
+function recordTime(data, i, id, seconds) {
+  const times = (data.times[i] ??= {})
+  times[id] = Math.min(times[id] ?? Infinity, seconds)
+}
 function snapshot(g) {
   return {
     level: g.level,
+    difficulty: g.rules.id,
     cleared: g.route.cleared,
     unit: g.pilot,
     seconds: g.time,
@@ -164,6 +186,7 @@ export function completeMission(data, g) {
   if (data.checkpoint?.level === i) data.checkpoint = null
   if (i === 9 && !data.endings.includes(g.pilot)) data.endings.push(g.pilot)
   record(data, i, g.time, g.shards.filter((s) => s.taken).length)
+  recordTime(data, i, g.rules.id, g.time)
   const messages = []
   if (fresh && cores[i]) messages.push('獲得核心　' + cores[i].name)
   if (fresh && i < 8 && unlocked(8, data.cleared)) messages.push('已解鎖　雅各外環')

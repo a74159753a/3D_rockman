@@ -1,3 +1,4 @@
+import { traces } from './telegraph.js'
 import { drawRoute } from './routeView.js'
 import { stages } from './campaign.js'
 import { skies } from './sky.js'
@@ -215,14 +216,30 @@ export async function canvasView(canvas, game) {
       rect(a.x - 0.08, -a.y - height, 0.16, height, '#ffffff')
       ctx.globalAlpha = 1
     }
+    ctx.save()
+    ctx.strokeStyle = b.enraged ? '#ff6041' : '#ffbb59'
+    ctx.globalAlpha = b.intent ? 0.6 + 0.35 * (1 - b.delay / g.rules.lead) : 0.8
+    traces(g, (x, y, u, v, width) => {
+      ctx.beginPath()
+      ctx.moveTo(x, -y)
+      ctx.lineTo(u, -v)
+      ctx.lineWidth = width
+      ctx.stroke()
+    })
+    ctx.restore()
     for (const e of g.enemies)
       if (e.hp && !outside(e.x)) {
         sprite(120 + level * 3 + e.kind, e.x, -e.y, 3.1, e.x > p.x ? 1 : -1, e.flash)
-        glow(e.x, -e.y, e.cooldown < 0.52 ? 0.44 : 0.17, '#ff4921')
+        glow(e.x, -e.y, e.aim ? 0.44 : 0.17, '#ff4921')
       }
     if (b.active && b.hp) {
       sprite(150 + level + b.phase, b.x, -b.y, 5.3, b.x > p.x ? 1 : -1, b.flash)
-      glow(b.x, -b.y, b.delay < 0.55 ? 0.71 + 0.18 * cos(36 * t) : 0.29, tint)
+      glow(
+        b.x,
+        -b.y,
+        b.intent ? 0.71 + 0.18 * cos(36 * t) : 0.29,
+        b.stun ? '#58ffee' : b.enraged ? '#ff3824' : tint,
+      )
     }
     if (shot) sprite(196 + pilot * 2, p.x, -p.y - 1, 2.8, p.dir)
     else

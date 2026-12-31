@@ -55,6 +55,18 @@ const basic = {
 export function sound(type, detail) {
   if (!audio) return
   switch (type) {
+    case 'warning':
+      layer('sine', 680, 430, 0.16, 0.082)
+      layer('sine', 785, 620, 0.1, 0.065, 0.12)
+      break
+    case 'break':
+      layer('noise', 7400, 160, 0.38, 0.52)
+      layer('triangle', 320, 1540, 0.33, 0.19)
+      break
+    case 'rage':
+      layer('sawtooth', 100, 45, 0.54, 0.12)
+      layer('noise', 240, 1710, 0.63, 0.3)
+      break
     case 'special':
       if (detail === 0) {
         layer('sine', 380, 38, 0.7, 0.48)

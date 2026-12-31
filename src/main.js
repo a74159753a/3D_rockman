@@ -5,6 +5,8 @@ import './style.css'
 import './hangar.css'
 import './base.css'
 import './workshop.css'
+import './battle.css'
+import { tactics } from './tactics.js'
 import { kits, loadout } from './training.js'
 import { routes, routePrompt, leaveRoom } from './exploration.js'
 import { loadProgress, equipment as cores, clock } from './progress.js'
@@ -104,13 +106,16 @@ const data = loadProgress()
 const hub = hangar(data, async ({ level, unit, compatible, status, core, checkpoint }) => {
   enableSound()
   const build = loadout(data, unit)
-  const next = checkpoint ? resumeArena(checkpoint, build) : createGame(level, unit, core, build)
+  const next = checkpoint
+    ? resumeArena(checkpoint, build)
+    : createGame(level, unit, core, build, data.difficulty)
   const ready = await prepare(next, compatible, status)
   game = next
   view = ready
   acc = 0
   last = performance.now()
-  $('.stage').innerHTML = '<small>STAGE ' + number(level) + '</small>' + stages[level].name
+  $('.stage').innerHTML =
+    '<small>STAGE ' + number(level) + ' · ' + next.rules.name + '</small>' + stages[level].name
   $('.status img').src = portraits[unit]
   $('.status img').alt = pilots[unit].name
   $('#max').textContent = game.shards.length
@@ -205,6 +210,8 @@ function menu(mode) {
     lost: '任務失敗',
   }[mode]
   const stats =
+    game.rules.name +
+    '　／　' +
     '任務時間　' +
     clock(game.time) +
     '　／　晶片　' +
@@ -220,7 +227,11 @@ function menu(mode) {
         (game.build.passive ? '\n' + kits[pilot].passive + '　' + kits[pilot].bonus : '') +
         '\n' +
         (boss.active
-          ? '首領招式　' + s.attack
+          ? '首領招式　' +
+            tactics(level, boss.phase).names.join('、') +
+            '\n弱點特武　' +
+            kits[tactics(level, boss.phase).weakness].special +
+            '　／　命中打斷 0.8 秒'
           : game.route.active
             ? '按 E 操作控制台，前往右端回收記憶片。'
             : game.route.cleared
@@ -260,7 +271,7 @@ $('#leave-room').onclick = () => {
 }
 $('#restart').onclick = () => {
   shownPhase = -1
-  game = createGame(game.level, game.pilot, game.core, game.build)
+  game = createGame(game.level, game.pilot, game.core, game.build, game.rules.id)
   menu('ready')
 }
 $('#retry').onclick = () => {
@@ -411,7 +422,25 @@ function frame(now) {
     if (b.active) {
       $('#boss b').textContent = stages[game.level].boss
       $('#boss span').textContent =
-        game.level === 9 ? b.phase + 1 + ' / 3　' + forms[b.phase] : stages[game.level].attack
+        game.level === 9 ? b.phase + 1 + ' / 3　' + forms[b.phase] : 'HP　' + b.hp + ' / ' + b.max
+      const weak = tactics(game.level, b.phase).weakness
+      $('#boss').classList.toggle('rage', b.enraged)
+      $('#boss').classList.toggle('broken', b.stun > 0)
+      $('#boss').classList.toggle('warning', !!b.intent)
+      $('#weakness').textContent =
+        '弱點　' +
+        kits[weak].special +
+        (!game.build.unlocked ? '（首通解鎖）' : game.pilot === weak ? '　×1.5' : '')
+      $('#weakness').style.color = kits[weak].tint
+      $('#boss-state').textContent =
+        (b.enraged ? '狂暴　' : '') +
+        (b.stun
+          ? '弱點擊破　停頓 ' + b.stun.toFixed(1) + 's'
+          : b.intent
+            ? '⚠ ' + b.intent.name + '　' + (Math.ceil(b.delay * 10) / 10).toFixed(1) + 's'
+            : b.rush
+              ? '突進中'
+              : '準備攻擊')
       $('#boss i').style.transform = 'scaleX(' + b.hp / b.max + ')'
     }
     try {

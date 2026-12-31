@@ -1,3 +1,4 @@
+import { warningView } from './telegraph.js'
 import { routeView } from './routeView.js'
 import { castingPose } from './weapons.js'
 import * as T from 'three'
@@ -34,6 +35,7 @@ export function makeView(canvas, game, rig, context) {
   const route = routeView(scene, game, color)
   const rotors = level ? [] : windFarm(scene)
   const bosses = Array.from({ length: level === 9 ? 3 : 1 }, (_, i) => guardian(scene, level, color, i))
+  const warnings = warningView(scene)
   const hazards = hazardView(scene, color)
   if (level) {
     const tint = new T.Color(color)
@@ -156,6 +158,7 @@ export function makeView(canvas, game, rig, context) {
     track(p.x)
     for (const drawBoss of bosses) drawBoss(g.boss, t, Math.sign(p.x - g.boss.x))
     hazards(g.hazards, t)
+    warnings(g)
     hero(
       shot && shot.angle !== 'boss'
         ? { ...p, shot: 0, charge: 0, dash: 0, ground: true, immune: 0 }
@@ -183,7 +186,7 @@ export function makeView(canvas, game, rig, context) {
       obj.rotation.y = clamp((p.x - e.x) * 0.22, -0.72, 0.72)
       obj.rotation.z = e.kind === 1 ? 0 : Math.sin(t * 3 + i) * 0.09
       obj.userData.armor.material.emissive.set(e.flash ? 0xff9876 : 0)
-      obj.userData.eye.visible = e.cooldown < 0.52 && Math.sin(t * 29) > 0
+      obj.userData.eye.visible = !!e.aim && Math.sin(t * 29) > 0
     })
     for (const pair of shots) pair.forEach((o) => (o.visible = false))
     g.bullets.forEach((b, i) => {
@@ -207,6 +210,7 @@ export function makeView(canvas, game, rig, context) {
     window.removeEventListener('resize', resize)
     const resources = new Set([scene.background, scene.environment])
     scene.traverse((node) => {
+      if (node.isInstancedMesh) node.dispose()
       if (node.shadow) node.shadow.dispose()
       if (node.geometry) resources.add(node.geometry)
       if (node.skeleton) resources.add(node.skeleton)

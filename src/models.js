@@ -638,7 +638,8 @@ export function guardian(scene, level, color, phase = 0) {
       level === 0 || level === 2 || level === 3
         ? Math.sin(t * 3) * 0.24 + (level === 2 ? 0 : 0.76)
         : t * (0.4 + level * 0.061 + phase * 0.6)
-    plating.material.emissive.set(b.flash ? 0xffac6a : 0)
+    plating.material.emissive.set(b.flash ? 0xffac6a : b.stun ? 0x077481 : b.enraged ? 0x861006 : 0)
+    flash.material.color.set(b.stun ? 0x5cffff : b.enraged ? 0xff431e : hull)
     flash.scale.setScalar(b.delay < 0.55 ? 3.4 + Math.sin(t * 38) : 1.8)
     root.scale.setScalar(level === 8 ? 0.78 : 1 + phase * 0.105)
   }

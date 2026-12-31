@@ -8,6 +8,7 @@ import {
   moveLifts,
   relocate,
 } from './exploration.js'
+import { difficultyOf, updatePatrol } from './tactics.js'
 import { stats } from './training.js'
 import { attack, specialAttack } from './weapons.js'
 import { layout } from './campaign.js'
@@ -17,7 +18,14 @@ export const dashDelay = 0.72
 export const step = 1 / 120
 export const clamp = (x, a, b) => Math.max(a, Math.min(x, b))
 
-export function createGame(level = 0, pilot = 0, core = null, build = stats(pilot)) {
+export function createGame(
+  level = 0,
+  pilot = 0,
+  core = null,
+  build = stats(pilot),
+  difficulty = 'normal',
+) {
+  const rules = difficultyOf(difficulty)
   const platforms = layout(level)
   const hazards = [1, 4, 7].includes(level)
     ? [2, 4, 6, 8].map((i) => {
@@ -50,6 +58,7 @@ export function createGame(level = 0, pilot = 0, core = null, build = stats(pilo
   }
   return {
     mode: 'ready',
+    rules,
     core,
     route: createRoute(level),
     build,
@@ -60,7 +69,7 @@ export function createGame(level = 0, pilot = 0, core = null, build = stats(pilo
     platforms,
     hazards,
     storm: 2.5,
-    boss: createBoss(level, platforms.at(-1)),
+    boss: createBoss(level, platforms.at(-1), 0, rules),
     time: 0,
     checkpoint: 0,
     shards,
@@ -77,7 +86,8 @@ export function createGame(level = 0, pilot = 0, core = null, build = stats(pilo
         h,
         hp: kind === 1 ? 5 : 3,
         flash: 0,
-        cooldown: kind === 0 ? 1.45 : 0.94,
+        aim: null,
+        cooldown: (kind === 0 ? 1.45 : 0.94) * rules.period,
       }
     }),
     hero: {
@@ -252,7 +262,7 @@ export function tick(g, keys, emit = () => {}) {
   }
   if (p.y < -4) hurt(true)
   if (!p.hp) return
-  updateBoss(g, step, hurt)
+  updateBoss(g, step, hurt, emit)
   if (field) updateHazards(g, step, hurt)
   if (!p.hp) return
   for (const s of g.shards) {
@@ -269,46 +279,8 @@ export function tick(g, keys, emit = () => {}) {
     }
   }
   for (const [i, e] of g.enemies.entries()) {
-    if (!e.hp) continue
-    e.flash = Math.max(0, e.flash - step)
-    e.x = e.home + (e.kind === 1 ? 0 : e.kind === 2 ? 1.27 : 0.72) * Math.sin(g.time * 1.7 + i)
-    e.y =
-      e.h +
-      (e.kind === 1
-        ? 0.84
-        : e.kind === 2
-          ? 1.62 + Math.sin(g.time * 2) * 0.63
-          : 1.15 + 0.23 * Math.sin(g.time * 3 + i))
-    const dx = p.x - e.x,
-      dy = p.y + 0.93 - e.y
-    const distance = Math.hypot(dx, dy)
-    if (distance < 1) hurt()
+    if (e.hp) updatePatrol(g, e, i, step, hurt)
     if (!p.hp) return
-    if (distance < 9.5) {
-      e.cooldown -= step
-      if (e.cooldown <= 0 && distance > 0.1) {
-        e.cooldown = e.kind === 1 ? 1.9 : 2.45
-        if (e.kind === 1) {
-          for (const slope of [-1.45, 1.45])
-            g.bullets.push({
-              x: e.x,
-              y: e.y,
-              vx: (dx / distance) * 5,
-              vy: (dy / distance) * 5 + slope,
-              life: 2.5,
-              hostile: true,
-            })
-        }
-        g.bullets.push({
-          x: e.x,
-          y: e.y,
-          vx: (dx / distance) * 5.4,
-          vy: (dy / distance) * 5.4,
-          life: 2.5,
-          hostile: true,
-        })
-      }
-    }
   }
   const wave = pilot === 1 ? g.bullets.find((b) => b.wave) : null
   for (const b of g.bullets) {
@@ -354,7 +326,7 @@ export function tick(g, keys, emit = () => {}) {
           Math.abs(b.x - e.x) < (boss ? 1.32 : 0.82) &&
           Math.abs(b.y - e.y) < (boss ? 1.17 : 0.67) + (b.wave ? 0.85 : b.power ? 0.31 : 0)
         ) {
-          hit(g, e, b.damage || 1, emit)
+          hit(g, e, b.damage || 1, emit, b.special)
           if (b.pierced && !boss) {
             b.pierced.add(e)
             continue
@@ -370,7 +342,7 @@ export function tick(g, keys, emit = () => {}) {
 }
 
 export function retryBoss(previous) {
-  const g = createGame(previous.level, previous.pilot, previous.core, previous.build)
+  const g = createGame(previous.level, previous.pilot, previous.core, previous.build, previous.rules.id)
   g.time = previous.time
   g.route.cleared = previous.route.cleared
   g.shards = previous.shards.map((s) => ({ ...s }))
@@ -382,7 +354,7 @@ export function retryBoss(previous) {
 }
 
 export function resumeArena(checkpoint, build) {
-  const g = createGame(checkpoint.level, checkpoint.unit, checkpoint.core, build)
+  const g = createGame(checkpoint.level, checkpoint.unit, checkpoint.core, build, checkpoint.difficulty)
   g.time = checkpoint.seconds
   g.shards.forEach((s, i) => {
     s.taken = checkpoint.chips.includes(i)

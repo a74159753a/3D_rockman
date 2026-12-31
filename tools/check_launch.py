@@ -21,6 +21,7 @@ def exercise(chromium, html, webgl):
     page.set_default_timeout(60000)
     page.set_content(html)
     page.locator('#enter').click()
+    page.click('[data-difficulty=hard]')
     if not webgl:
         # Reject one startup before any view is committed. A second real
         # click must still start the simulation and the animation loop.
@@ -52,6 +53,7 @@ def exercise(chromium, html, webgl):
             }""")
         page.locator('#world[data-mode="canvas"]').wait_for()
         page.locator('#skip').click()
+        assert '困難' in page.inner_text('.stage')
         assert page.locator('#hint').is_visible()
         page.keyboard.down('d')
         page.keyboard.down('j')
@@ -83,13 +85,15 @@ def exercise(chromium, html, webgl):
             page.click('#export')
         save = json.loads(event.value.path().read_text())
         assert save['data']['unit'] == 2
-        # The previous version did not include upgrade allocations.
+        assert save['data']['difficulty'] == 'hard'
+        # Check imported saves with missing preferences and upgrade allocations.
+        del save['data']['difficulty'], save['data']['times']
         del save['data']['training']
         save['data'].update(cleared=list(range(9)), checkpoint={
             'level': 9, 'unit': 2, 'seconds': 20, 'chips': [0, 2, 3], 'core': 'tide',
         })
         save['data']['midpoint'] = {
-            'level': 1, 'unit': 0, 'seconds': 9, 'chips': [0, 1], 'core': 'wind',
+            'level': 1, 'unit': 0, 'seconds': 9, 'chips': [0, 1], 'core': 'wind', 'difficulty': 'easy',
         }
         page.set_input_files('#save-file', {
             'name': 'test.json', 'mimeType': 'application/json', 'buffer': json.dumps(save).encode(),
@@ -103,6 +107,7 @@ def exercise(chromium, html, webgl):
         assert '已啟用' in page.inner_text('#passive-name')
         page.click('#apply')
         page.click('#continue-mid')
+        assert '簡單' in page.inner_text('.stage')
         page.locator('#interact', has_text='進入密室').click()
         page.locator('#route-status', has_text='冷卻水道').wait_for()
         page.keyboard.press('e')
@@ -113,6 +118,8 @@ def exercise(chromium, html, webgl):
         page.click('#continue-arena')
         page.click('#skip')
         page.locator('#boss', has_text='1 / 3').wait_for()
+        assert '普通' in page.inner_text('.stage')
+        assert '穿星光軌' in page.inner_text('#weakness')
         assert page.inner_text('#total') == '03'
         assert '潮汐護盾' in page.inner_text('#active-core')
         assert '星芒散射' in page.inner_text('#special-meter')
