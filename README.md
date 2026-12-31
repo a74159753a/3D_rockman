@@ -8,6 +8,12 @@
 
 [艾克斯出擊](docs/launch.png) · [傑洛的光劍](docs/saber.png) · [艾克賽爾出擊](docs/gunner.png) · [冶煉爐實機畫面](docs/foundry.png)
 
+## 新版角色概念設計
+
+[三人全身圖與建模說明](docs/concepts/README.md) · [四頁設計冊 PDF](https://github.com/a74159753a/3D_rockman/raw/refs/heads/main/docs/concepts/SkyRelay-Characters.pdf)
+
+第一階段的寫實造型提案包含三名角色的正面、側面、背面與配色色票。下方試玩版仍使用現有 3D 模型。
+
 ## 直接試玩
 
 [下載試玩 ZIP](https://github.com/a74159753a/3D_rockman/raw/refs/heads/main/downloads/SkyRelay-Blue.zip)，解壓縮後用支援 WebGL 2 的 Chrome 或 Edge 開啟 `SkyRelay-Blue.html`。單檔版使用系統字型，無須安裝 Node.js。
