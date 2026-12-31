@@ -1,0 +1,1337 @@
+"""Run with Blender 4.3 in background mode. Dimensions in the drawing space
+are converted to metres once, at mesh/armature creation. X right, Y down,
+Z towards the viewer, the origin on the centreline at the top of the sheet.
+"""
+
+import sys
+from pathlib import Path
+from math import pi, sin, cos, exp, radians, copysign, sqrt
+from collections import defaultdict
+import random
+import bpy
+import bmesh
+from mathutils import Vector as V, Quaternion, Matrix
+
+ROOT = Path(__file__).resolve().parents[2]
+OUT = ROOT / "art/characters"
+OUT.mkdir(parents=True, exist_ok=True)
+TAU = 2 * pi
+X, Y, Z = V((1, 0, 0)), V((0, 1, 0)), V((0, 0, 1))
+
+
+def point(p):
+    return V((p[0], -p[2], floor - p[1])) * scale
+
+
+def material(label, color, metal, rough, image=None, light=0):
+    m = bpy.data.materials.new(label)
+    m.use_nodes = True
+    m.diffuse_color = (*color, 1)
+    shader = m.node_tree.nodes.get("Principled BSDF")
+    shader.inputs["Base Color"].default_value = m.diffuse_color
+    shader.inputs["Metallic"].default_value = metal
+    shader.inputs["Roughness"].default_value = rough
+    if image:
+        node = m.node_tree.nodes.new("ShaderNodeTexImage")
+        node.location = (-420, 240)
+        node.image = bpy.data.images.load(str(image), check_existing=True)
+        m.node_tree.links.new(node.outputs[0], shader.inputs["Base Color"])
+    if light:
+        shader.inputs["Emission Color"].default_value = m.diffuse_color
+        shader.inputs["Emission Strength"].default_value = light
+    return m
+
+
+def palette():
+    global paint, metal, steel, dark, cloth, trim, signal, hot, white, skin, face, atlas, hair, hair2, sole, scar, black
+    paint = material(
+        "Ceramic enamel", [(0.036, 0.089, 0.24), (0.24, 0.033, 0.037), (0.36, 0.025, 0.031)][k], 0.42, 0.46
+    )
+    black = material("Carbon armour", (0.036, 0.039, 0.052), 0.46, 0.39)
+    metal = material("Titanium", (0.20, 0.22, 0.25), 0.83, 0.34)
+    steel = material("Machined edge", (0.54, 0.54, 0.53), 0.85, 0.24)
+    dark = material("Black oxide", (0.023, 0.028, 0.04), 0.71, 0.32)
+    cloth = material("Ballistic weave", (0.021, 0.019, 0.025), 0.03, 0.82)
+    sole = material("Elastomer", (0.011, 0.013, 0.017), 0.08, 0.63)
+    trim = material("Brass", (0.62, 0.356, 0.15), 0.78, 0.32) if k == 1 else steel
+    white = material("Porcelain", (0.87, 0.85, 0.77), 0.24, 0.41)
+    signal = material("Power", [(0.001, 0.37, 1), (0.0, 0.48, 0.17), (1, 0.034, 0.012)][k], 0.12, 0.23, light=2)
+    hot = material("Core", (0.61, 1, 0.88), 0, 0.24, light=4)
+    skin = material("Skin", [(0.45, 0.22, 0.14), (0.53, 0.255, 0.146), (0.39, 0.177, 0.10)][k], 0.0, 0.61)
+    face = material("Face", (1, 1, 1), 0, 0.65, ROOT / "public/faces.jpg")
+    scar = material("Scarlet", (0.56, 0.008, 0.013), 0.4, 0.22)
+    atlas = material(
+        "Finish / " + name, (1, 1, 1), 0.29 if k != 2 else 0.14, 0.48, ROOT / "docs/concepts" / f"{name}.png"
+    )
+    hair = material("Roots", [(0.012, 0.008, 0.007), (0.076, 0.013, 0.007), (0.25, 0.24, 0.225)][k], 0.02, 0.65)
+    hair2 = material("Strands", [(0.037, 0.022, 0.017), (0.18, 0.046, 0.018), (0.58, 0.556, 0.5)][k], 0.08, 0.55)
+
+
+# Each region keeps its own mesh in Blender. Rigid parts carry exactly one
+# joint weight; the flexible suit blends between adjacent joints.
+def region(label):
+    global verts, faces, uvs, weights, mats, part
+    part = label
+    verts = []
+    faces = []
+    uvs = []
+    weights = defaultdict(list)
+    mats = []
+
+
+def vertex(p, bone, uv=(0, 0)):
+    i = len(verts)
+    verts.append(point(p))
+    uvs.append(uv)
+    if isinstance(bone, str):
+        weights[bone, 1.0].append(i)
+    else:
+        for b, w in bone:
+            if w > 0:
+                weights[b, round(w, 5)].append(i)
+    return i
+
+
+def polygon(ids, m, smooth=True, uv=None):
+    if m not in mats:
+        mats.append(m)
+    faces.append((ids, mats.index(m), smooth, uv))
+
+
+def finish():
+    data = bpy.data.meshes.new(part)
+    data.from_pydata(verts, [], [f[0] for f in faces])
+    for m in mats:
+        data.materials.append(m)
+    layer = data.uv_layers.new(name="UVMap")
+    for poly, (_, idx, smooth, uv) in zip(data.polygons, faces):
+        poly.material_index = idx
+        poly.use_smooth = smooth
+        if uv is not None or mats[idx] in (face, atlas):
+            for li, t in zip(poly.loop_indices, uv or [uvs[j] for j in poly.vertices]):
+                layer.data[li].uv = t
+    bm = bmesh.new()
+    bm.from_mesh(data)
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    bm.to_mesh(data)
+    bm.free()
+    data.update()
+    obj = bpy.data.objects.new(name + " / " + part, data)
+    bpy.context.collection.objects.link(obj)
+    obj.parent = rig
+    for (label, w), indices in weights.items():
+        group = obj.vertex_groups.get(label) or obj.vertex_groups.new(name=label)
+        group.add(indices, w, "REPLACE")
+    obj.modifiers.new("Armature", "ARMATURE").object = rig
+
+
+def bridge(rings, m, n, close=True, caps=True, smooth=True):
+    for i, (a, b) in enumerate(zip(rings, rings[1:])):
+        for j in range(n if close else n - 1):
+            h = (j + 1) % n
+            polygon([a[j], b[j], b[h], a[h]], m(i, j) if callable(m) else m, smooth)
+    if caps:
+        cap = dark if callable(m) else m
+        polygon(rings[0], cap, False)
+        polygon(rings[-1], cap, False)
+
+
+def basis(axis):
+    axis = V(axis).normalized()
+    u = axis.cross(Z if abs(axis.z) < 0.91 else Y).normalized()
+    return u, axis.cross(u)
+
+
+def shaft(b, m, p, q, r, end=None, n=16, bevel=0.1):
+    p = V(p)
+    q = V(q)
+    u, v = basis(q - p)
+    if end is None:
+        end = r
+    t = min(bevel * min(r, end), (q - p).length * 0.24)
+    f = t / (q - p).length
+    rings = []
+    for pos, rad in ([(0, r - t), (f, r), (1 - f, end), (1, end - t)] if t else [(0, r), (1, end)]):
+        rings.append(
+            [vertex(p.lerp(q, pos) + rad * (u * sin(j * TAU / n) + v * cos(j * TAU / n)), b) for j in range(n)]
+        )
+    bridge(rings, m, n)
+
+
+def tube(b, m, points, r=1, n=8):
+    points = list(map(V, points))
+    rings = []
+    u = basis(points[1] - points[0])[0]
+    for i, p in enumerate(points):
+        tangent = (points[min(len(points) - 1, i + 1)] - points[max(0, i - 1)]).normalized()
+        v = tangent.cross(u).normalized()
+        u = v.cross(tangent).normalized()
+        rad = r[i] if isinstance(r, list) else r
+        rings.append([vertex(p + (u * cos(a * TAU / n) + v * sin(a * TAU / n)) * rad, b) for a in range(n)])
+    bridge(rings, m, n)
+
+
+def box(b, m, c, d, bevel=1, orient=None):
+    axes = orient if orient is not None else Matrix.Identity(3)
+    x, y, z = V(d) * 0.5
+    t = min(x * 0.48, y * 0.48, z * 0.48, bevel)
+    rings = []
+    for dz, h in [(-z, t), (-z + t, 0), (z - t, 0), (z, t)]:
+        a = x - h
+        w = y - h
+        row = [
+            (a - t, w),
+            (-a + t, w),
+            (-a, w - t),
+            (-a, -w + t),
+            (-a + t, -w),
+            (a - t, -w),
+            (a, -w + t),
+            (a, w - t),
+        ]
+        rings.append([vertex(V(c) + axes @ V((dx, dy, dz)), b) for dx, dy in row])
+    bridge(rings, m, 8, smooth=False)
+
+
+def ball(b, m, c, r, n=16, h=9):
+    rings = []
+    for i in range(h + 1):
+        a = (i / h - 0.5) * (pi - 0.025)
+        rings.append(
+            [
+                vertex(
+                    V(c) + V((r[0] * sin(j * TAU / n) * cos(a), r[1] * sin(a), r[2] * cos(j * TAU / n) * cos(a))),
+                    b,
+                )
+                for j in range(n)
+            ]
+        )
+    bridge(rings, m, n)
+
+
+def signed(x, p):
+    return copysign(abs(x) ** p, x)
+
+
+def hull(b, m, rows, n=24, power=1, uv=None):
+    # A row describes height, two radii, lateral and forward offsets.
+    # Optional UV tuples locate the front/back centre and sampled halfwidth.
+    rings = []
+    for i, row in enumerate(rows):
+        y, w, d, x, z = row
+        joint = b(y) if callable(b) else b
+        rings.append(
+            [
+                vertex(
+                    (x + w * signed(sin(j * TAU / n), power), y, z + d * signed(cos(j * TAU / n), power)), joint
+                )
+                for j in range(n)
+            ]
+        )
+    if uv is None:
+        bridge(rings, m, n)
+        return
+    for i in range(len(rows) - 1):
+        for j in range(n):
+            back = cos((j + 0.5) * TAU / n) < 0
+            ids = []
+            coords = []
+            for h, l in [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]:
+                ids.append(rings[h][l % n])
+                cx, bx, w, *opts = uv[h]
+                off = signed(sin(l * TAU / n), power) * w
+                px = bx - off if back else cx + off
+                py = opts[0] if opts else rows[h][0]
+                coords.append((px / 1536, 1 - py / 1024))
+            polygon(ids, m, True, coords)
+    for r in (rings[0], rings[-1]):
+        polygon(r, dark, False)
+
+
+def plate(b, m, rows, center, arc, n=14, edging=None):
+    # Variable-thickness convex armour segments with independent border trim.
+    bands = []
+    borders = [[], []]
+    for y, w, d, x, z, *options in rows:
+        sweep, drop = (options + [1, 0])[:2]
+        row = []
+        outer = []
+        for j in range(n + 1):
+            u = 2 * j / n - 1
+            a = center + arc * u * sweep
+            p = V((x + w * sin(a), y + drop * abs(u), z + d * cos(a)))
+            outer.append(p)
+            row.append(vertex(p, b))
+        for p in reversed(outer):
+            row.append(vertex(V((x, p.y, z)).lerp(p, 0.9), b))
+        bands.append(row)
+        borders[0].append(outer[0])
+        borders[1].append(outer[-1])
+    bridge(bands, m, 2 * n + 2)
+    if edging:
+        for path in borders:
+            tube(b, edging, path, 1.2)
+        tube(b, edging, outer, 1.3)
+
+
+def blend(y, b1, b2, center, r):
+    w = max(0, min(1, (y - center + r) / (2 * r)))
+    return [(b1, 1 - w), (b2, w)]
+
+
+def skeleton():
+    global rig, rest
+    data = bpy.data.armatures.new(name + " • Skeleton")
+    rig = bpy.data.objects.new(name.upper(), data)
+    bpy.context.collection.objects.link(rig)
+    bpy.context.view_layer.objects.active = rig
+    rig.select_set(True)
+    bpy.ops.object.mode_set(mode="EDIT")
+
+    def joint(label, a, b, parent=None):
+        bone = data.edit_bones.new(label)
+        bone.head = point(a)
+        bone.tail = point(b)
+        if parent:
+            bone.parent = data.edit_bones[parent]
+        bone.align_roll(V((0, -1, 0)) if abs(b[1] - a[1]) > 3 else V((0, 0, 1)))
+
+    joint("root", (0, floor, 0), (0, floor - 45, 0))
+    joint("pelvis", (0, 443, 0), (0, 375, 0), "root")
+    joint("spine", (0, 375, 0), (0, 291, 0), "pelvis")
+    joint("chest", (0, 291, 0), (0, 171, 0), "spine")
+    joint("neck", (0, 171, 0), (0, 119, 0), "chest")
+    joint("head", (0, 119, 0), (0, 39, 0), "neck")
+    for s, suffix in sides:
+        hip, knee, ankle, shoulder, elbow, wrist, palm = coords(s)
+        joint("clavicle" + suffix, (0, 182, 0), shoulder, "chest")
+        joint("upper_arm" + suffix, shoulder, elbow, "clavicle" + suffix)
+        joint("forearm" + suffix, elbow, wrist, "upper_arm" + suffix)
+        joint("hand" + suffix, wrist, palm, "forearm" + suffix)
+        joint("thigh" + suffix, hip, knee, "pelvis")
+        joint("shin" + suffix, knee, ankle, "thigh" + suffix)
+        joint("foot" + suffix, ankle, (ankle.x, floor - 23, 65), "shin" + suffix)
+        joint("toe" + suffix, (ankle.x, floor - 23, 65), (ankle.x, floor - 22, 102), "foot" + suffix)
+        if k == 0 and s < 0:
+            joint("barrel", wrist, wrist + (palm - wrist) * 2, "forearm.R")
+        else:
+            for i, digit in enumerate(["index", "middle", "ring", "little", "thumb"]):
+                a = palm + V((-s * 12, 0, 16)) if i == 4 else palm + V((0, 6, 15 - i * 10))
+                mid = a + V((-s * 9, 13, 0))
+                joint(digit + "1" + suffix, a, mid, "hand" + suffix)
+                joint(digit + "2" + suffix, mid, mid + V((-s * 11, 4, 0)), digit + "1" + suffix)
+            if k == 2 or (k == 1 and s < 0):
+                joint("weapon" + suffix, palm, palm + V((0, 0, 52)), "hand" + suffix)
+        if k == 2:
+            joint("jet" + suffix, ankle + V((0, -90, -30)), ankle + V((0, -60, -30)), "shin" + suffix)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    data.display_type = "OCTAHEDRAL"
+    rest = {b.name: b.matrix_local.to_quaternion() for b in data.bones}
+
+
+sides = [(-1, ".R"), (1, ".L")]
+
+
+def coords(s):
+    def pos(x, y, z=0):
+        return V((s * x, y, z))
+
+    return (
+        pos([51, 48, 50][k], 440),
+        pos([87, 79, 72][k], floor - 314, 9),
+        pos([106, 97, 81][k], floor - 90, -5),
+        pos([106, 87, 101][k], 204),
+        pos([143, 116, 136][k], 332, -4),
+        pos([170, 157, 169][k], 468, 14),
+        pos([177, 164, 173][k], 506, 19),
+    )
+
+
+def torso():
+    region("Body")
+    # Traced half-widths of chest, waist and hip. Depth comes from the profile.
+    profiles = [
+        [
+            (139, 34, 40),
+            (158, 54, 46),
+            (178, 100, 62),
+            (208, 105, 72),
+            (242, 96, 85),
+            (271, 88, 78),
+            (299, 77, 67),
+            (338, 65, 55),
+            (361, 69, 58),
+            (388, 81, 62),
+            (419, 86, 66),
+            (447, 76, 67),
+            (473, 54, 53),
+            (484, 27, 36),
+        ],
+        [
+            (151, 30, 36),
+            (169, 34, 38),
+            (188, 86, 55),
+            (208, 87, 63),
+            (244, 79, 79),
+            (266, 76, 74),
+            (289, 67, 57),
+            (318, 58, 51),
+            (345, 54, 49),
+            (360, 59, 53),
+            (384, 73, 60),
+            (406, 86, 70),
+            (436, 92, 75),
+            (468, 63, 61),
+            (487, 42, 46),
+        ],
+        [
+            (134, 37, 43),
+            (156, 51, 46),
+            (179, 98, 57),
+            (210, 104, 69),
+            (237, 100, 77),
+            (268, 90, 72),
+            (302, 79, 61),
+            (343, 68, 55),
+            (374, 70, 56),
+            (397, 81, 60),
+            (419, 84, 66),
+            (452, 89, 71),
+            (484, 64, 59),
+            (506, 32, 38),
+        ],
+    ][k]
+
+    def weight(y):
+        return blend(y, "chest", "spine", 301, 38) if y < 343 else blend(y, "spine", "pelvis", 376, 32)
+
+    rows = [(y, w, d, 0, 8 if k == 1 and 210 < y < 280 else 0) for y, w, d in profiles]
+    uv = [(front, back, w * (0.88 if y > 170 else 0.73), max(y, 170 if k != 1 else 185)) for y, w, d in profiles]
+    hull(weight, atlas, rows, 48, 0.87, uv)
+    hull("neck", skin, [(99, 22, 28, 0, 0), (129, 30, 34, 0, 0), (177, 34, 39, 0, 1)])
+    for y in (143, 149, 155, 161, 167):
+        hull("neck", dark, [(y, 37, 44, 0, 0), (y + 5, 38, 45, 0, 0)])
+    for s, _ in sides:
+        if k != 2:
+            plate(
+                "chest",
+                paint,
+                [(139 + k * 13, 38, 45, 0, 0, 1, 6), (159 + k * 9, 46, 52, 0, 0), (182, 60, 60, 0, 0)],
+                s * 1.68,
+                1.36,
+                edging=trim,
+            )
+
+        for i in range(3):
+            y = 292 + i * 21
+            plate(
+                "spine" if i else "chest",
+                black if k != 1 else paint,
+                [
+                    (y, 84 - 5 * i - 10 * (k == 1), 66 - i * 4, 0, 0, 0.76, 5),
+                    (y + 14, 82 - 5 * i - 10 * (k == 1), 62 - i * 4, 0, 0, 1, 3),
+                    (y + 25, 79 - 5 * i - 10 * (k == 1), 61 - i * 4, 0, 0, 0.81, 1),
+                ],
+                s * 1.59,
+                0.45,
+                edging=dark,
+            )
+    if k == 0:
+        for s, _ in sides:
+            tube(
+                "chest", signal, [(s * 72, 225, 59), (s * 43, 239, 77), (s * 37, 251, 82), (s * 43, 268, 71)], 1.55
+            )
+        box("chest", dark, (0, 249, -81), (37, 75, 14), 4)
+        for i in range(7):
+            box("chest", signal if i % 2 else metal, (0, 222 + i * 9, -90), (23, 4, 7))
+        plate(
+            "pelvis",
+            paint,
+            [
+                (380, 42, 65, 0, 0),
+                (395, 41, 70, 0, 0),
+                (469, 21, 56, 0, 0, 0.74, -5),
+                (479, 15, 46, 0, 0, 0.54, -4),
+            ],
+            0,
+            0.76,
+        )
+    if k == 1:
+        for i in range(10):
+            y = 194 + i * 18
+            z = -min(profiles, key=lambda p: abs(p[0] - y))[2] + (8 if 210 < y < 280 else 0)
+            b = "chest" if i < 6 else "spine"
+            box(b, dark, (0, y, z), (26, 21, 14), 3)
+            box(b, trim, (0, y, z - 8), (18, 14, 9), 3)
+            box(b, metal, (0, y, z - 13), (8, 10, 4))
+        for a in (0, pi):
+            plate(
+                "pelvis",
+                paint,
+                [
+                    (404, 67, 73, 0, 0, 1, -7),
+                    (448, 73, 84, 0, 0),
+                    (550, 65, 88, 0, 0),
+                    (590 if not a else 555, 60, 85, 0, 0, 0.92, -29),
+                ],
+                a,
+                0.54,
+                edging=trim,
+            )
+    if k == 2:
+        for s, c in [(-1, black), (1, paint)]:
+            plate("chest", c, [(137, 42, 46, 0, 0), (158, 52, 54, 0, 0), (180, 64, 61, 0, 0)], s * 1.64, 1.5)
+        hull(
+            "pelvis",
+            dark,
+            [(376, 75, 60, 0, 0), (378, 77, 62, 0, 0), (404, 86, 66, 0, 0), (406, 83, 63, 0, 0)],
+            power=0.84,
+        )
+        for x in [-52, -22, 44]:
+            box("pelvis", steel, (x, 391, 64 - abs(x) * 0.19), (20, 25, 7), 2)
+            box("pelvis", dark, (x, 391, 68 - abs(x) * 0.19), (14, 17, 4))
+    finish()
+
+
+def leg(s, suf):
+    region("Leg" + suf)
+    hip, knee, ankle, *_ = coords(s)
+    thigh = "thigh" + suf
+    shin = "shin" + suf
+    boot = "foot" + suf
+    c = black if k == 2 and s < 0 else paint
+    ky = knee.y
+
+    def pivot(y):
+        return hip.lerp(knee, (y - 440) / (ky - 440)) if y <= ky else knee.lerp(ankle, (y - ky) / (ankle.y - ky))
+
+    def rings(seq):
+        return [(y, w, d, pivot(y).x, pivot(y).z) for y, w, d in seq]
+
+    sizes = [
+        [(399, 38, 49), (423, 46, 61), (470, 54, 67), (524, 54, 63), (569, 47, 55), (596, 42, 49), (626, 35, 41)],
+        [(407, 39, 50), (446, 45, 62), (490, 48, 66), (535, 44, 58), (590, 35, 45), (621, 30, 38), (645, 27, 32)],
+        [(403, 40, 54), (438, 50, 62), (490, 54, 65), (545, 49, 61), (576, 46, 53), (613, 41, 47), (640, 34, 41)],
+    ][k]
+
+    def legUV(y, w):
+        # Keep UV islands inside the painted silhouette, especially the
+        # boot openings, where the back and front plates are offset.
+        x = abs(pivot(y).x)
+        if y < ky:
+            if k == 2 and y < 480:
+                x = min(x, 46)
+            if k == 1:
+                x -= 1
+            return (front + s * x, back - s * x - (6 if k == 2 else 0), w * (0.51 if k != 2 or y < 480 else 0.60))
+        front_x = [[94, 97, 99, 102, 106, 109], [86, 86, 91, 94, 98, 100], [73, 75, 78, 78, 83, 86]][k]
+        back_x = [[79, 85, 90, 92, 99, 101], [77, 80, 83, 87, 90, 92], [67, 69, 71, 74, 77, 80]][k]
+        i = [29, 50, 92, 124, 175, 207].index(int(y - ky))
+        return (
+            front + s * front_x[i],
+            back - s * back_x[i] - (8 if k == 2 else 0),
+            w * 0.40,
+            min(y + 9, floor - 120),
+        )
+
+    hull(
+        lambda y: blend(y, "pelvis", thigh, 422, 40),
+        atlas,
+        rings(sizes),
+        28,
+        0.92,
+        [legUV(y, w) for y, w, d in sizes],
+    )
+    if k == 1:
+        for i in range(3):
+            y = 379 + i * 41
+            plate(
+                thigh,
+                paint,
+                [
+                    (y, 38, 52, s * 46, 0, 0.8, 7),
+                    (y + 20, 57, 73, s * (50 + i * 5), 0, 1, 3),
+                    (y + 59 + (i == 2) * 88, 64, 83, s * (54 + i * 7), 0, 0.98, -18 - (i == 2) * 45),
+                ],
+                s * 1.54,
+                1.26,
+                edging=trim,
+            )
+    elif k == 2:
+        for y in (480, 556):
+            hull(thigh, dark, rings([(y, 58, 69), (y + 17, 57, 69)]), power=0.86)
+            box(thigh, metal, (pivot(y).x + s * 43, y + 8, 40), (19, 23, 10))
+        box(thigh, black, (s * 118, 533, 0), (22, 114, 59), 5)
+        box(thigh, metal, (s * 129, 499, 0), (12, 39, 43), 3)
+        box(thigh, dark, (s * 132, 499, 0), (9, 29, 32), 3)
+    else:
+        plate(
+            thigh,
+            c,
+            rings([(445, 50, 62), (489, 58, 68), (548, 55, 64), (582, 50, 57)]),
+            s * 1.7,
+            0.52,
+            edging=metal,
+        )
+    shaft(thigh, sole, knee - Y * 50, knee, 32)
+    ball(shin, sole, knee, (32, 39, 35))
+    shaft(shin, black, knee, knee + Y * 53, 30, 32)
+
+    for t in [-1, 1]:
+        for rad, off, m in [(24, 33, dark), (20, 37, trim), (15, 40, metal), (8, 42, dark)]:
+            shaft(shin, m, knee + X * (t * (off - 6)), knee + X * (t * off), rad, n=12)
+    plate(
+        shin,
+        c if k != 1 else metal,
+        [
+            (ky - 35, 26, 39, knee.x, 9, 0.68, 5),
+            (ky - 16, 35, 48, knee.x, 10),
+            (ky + 18, 32, 46, knee.x, 10),
+            (ky + 41, 26, 37, knee.x, 8, 0.66, -8),
+        ],
+        0,
+        1.0,
+        edging=dark,
+    )
+    shaft(shin, dark, knee, ankle, 27, 22)
+    for offset in [-1, 1]:
+        a = knee + V((offset * 18, 18, -23))
+        b = ankle + V((offset * 13, -10, -23))
+        shaft(shin, metal, a, b, 6)
+        shaft(shin, black, a.lerp(b, 0.27), a.lerp(b, 0.78), 9)
+    plate(
+        shin,
+        black if k == 2 else metal,
+        [
+            (ky - 24, 19, 41, knee.x, 14, 0.82, 6),
+            (ky - 11, 22, 48, knee.x, 15),
+            (ky + 15, 20, 47, knee.x, 15),
+            (ky + 28, 16, 42, knee.x, 14, 0.86, -6),
+        ],
+        0,
+        0.91,
+    )
+
+    factor = [1, 0.72, 0.83][k]
+    lower = [
+        (ky + 29, 41, 39),
+        (ky + 50, 51, 53),
+        (ky + 92, 50, 56),
+        (ky + 124, 42, 47),
+        (ky + 175, 35, 38),
+        (ky + 207, 33, 35),
+    ]
+    lower = [(y, w * factor, d * factor) for y, w, d in lower]
+    hull(shin, atlas, rings(lower), 24, 0.79, [legUV(y, w) for y, w, d in lower])
+    for t in (-1, 1):
+        plate(
+            shin,
+            c,
+            rings(
+                [
+                    (ky + 45, 48 * factor, 49 * factor),
+                    (ky + 88, 54 * factor, 59 * factor),
+                    (ky + 147, 42 * factor, 45 * factor),
+                    (ky + 201, 34 * factor, 34 * factor),
+                ]
+            ),
+            t * 1.69,
+            0.61,
+            edging=trim if k == 1 else dark,
+        )
+    for t in (-1, 1):
+        rail = [
+            pivot(ky + y) + V((t * dx * factor, 0, z * factor))
+            for y, dx, z in [(53, 47, 22), (88, 52, 19), (120, 47, 10), (184, 36, 9)]
+        ]
+        tube(shin, dark, rail, 3)
+        tube(shin, signal if k == 0 else trim, [p + X * t * 2 for p in rail], 1.5)
+    if k == 1:
+        plate(
+            shin,
+            paint,
+            rings([(ky + 36, 34, 34), (ky + 83, 41, 45), (ky + 144, 34, 39), (ky + 201, 29, 31)]),
+            pi,
+            0.98,
+            edging=trim,
+        )
+    if k == 2:
+        plate(
+            shin,
+            black if s < 0 else paint,
+            rings([(ky + 33, 35, 36), (ky + 82, 46, 52), (ky + 137, 37, 43), (ky + 196, 31, 34)]),
+            pi,
+            0.98,
+            edging=dark,
+        )
+        jet = "jet" + suf
+        loc = ankle + V((s * 29, -68, -21))
+        for r, dy, dy2, m in [
+            (15, -50, 31, metal),
+            (16, -42, -33, trim),
+            (18, 10, 23, dark),
+            (14, 28, 40, steel),
+            (10, 39, 44, signal),
+        ]:
+            shaft(jet, m, loc + Y * dy, loc + Y * dy2, r)
+    shaft(shin, metal, ankle - Y * 31, ankle + Y * 19, 23)
+    ball(boot, sole, ankle, (26, 30, 28))
+    x = ankle.x
+    for t in (-1, 1):
+        shaft(boot, trim, ankle + X * (t * 22), ankle + X * (t * 28), 15, n=10)
+    w = [39, 29, 37][k]
+
+    def foot(seq):
+        return [(floor - y, w * r, d, x, z) for y, r, d, z in seq]
+
+    hull(boot, sole, foot([(25, 0.98, 69, 30), (21, 1, 72, 30), (5, 1, 73, 30), (0, 0.95, 70, 30)]), 24, 0.48)
+    hull(
+        boot,
+        c,
+        foot([(99, 0.72, 31, 0), (80, 0.85, 38, 1), (54, 0.9, 51, 12), (42, 0.92, 67, 28), (24, 0.99, 70, 30)]),
+        24,
+        0.63,
+    )
+    for i in range(3):
+        box(
+            boot,
+            metal if i == 0 else dark,
+            (x, floor - 72 + i * 11, 34 + i * 13),
+            (w * 1.41, 8, 18),
+            2,
+            Matrix.Rotation(0.48, 3, "X"),
+        )
+    box("toe" + suf, black, (x, floor - 24, 97), (w * 1.4, 25, 14), 4)
+    for j in range(3):
+        shaft(boot, dark, ankle - Y * (10 + j * 5), ankle - Y * (14 + j * 5), 25)
+    for j in range(6):
+        box(boot, dark, (x, floor - 8, -26 + j * 22), (w * 2.1, 14, 12), 2)
+    for j in (-1, 1):
+        tube(
+            boot,
+            metal if k != 1 else trim,
+            [
+                (x + j * w * 0.74, floor - 79, -5),
+                (x + j * w * 0.92, floor - 40, 41),
+                (x + j * w * 0.92, floor - 32, 68),
+            ],
+            3,
+        )
+    box(boot, black, (x, floor - 45, -33), (w * 1.4, 43, 13), 4)
+    box(boot, trim, (x, floor - 48, -40), (w, 7, 4), 1)
+
+    finish()
+
+
+def arm(s, suf):
+    region("Arm" + suf)
+    *_, a, e, w, p = coords(s)
+    upper = "upper_arm" + suf
+    lower = "forearm" + suf
+    c = black if k == 2 and s < 0 else paint
+
+    def armrow(y, r, ratio=1.15):
+        d = a.lerp(e, (y - a.y) / (e.y - a.y)) if y <= e.y else e.lerp(w, (y - e.y) / (w.y - e.y))
+        return (y, r, r * ratio, d.x, d.z)
+
+    size = [1, 0.76, 0.94][k]
+    widths = [
+        (184, 29),
+        (218, 41),
+        (262, 34),
+        (295, 32),
+        (318, 27),
+        (334, 26),
+        (352, 29),
+        (379, 32),
+        (415, 25),
+        (449, 19),
+        (472, 18),
+    ]
+    cannon = k == 0 and s < 0
+    if cannon:
+        shaft(upper, dark, a, e, 29, 19)
+        for dx, dz in [(-17, 6), (14, 11), (3, -19)]:
+            u = a + V((dx, 30, dz))
+            v = e + V((dx, 6, dz))
+            shaft(upper, metal, u, v, 11, 8)
+            shaft(upper, steel, u.lerp(v, 0.35), v, 7)
+            shaft(upper, dark, u.lerp(v, 0.29), u.lerp(v, 0.44), 12)
+        ball(lower, metal, e, (26, 26, 27))
+    else:
+        rows = [armrow(y, size * r) for y, r in widths]
+        uv = [(front + x, back - x, r * 0.79) for y, r, d, x, z in rows]
+        hull(lambda y: blend(y, upper, lower, 332, 28), cloth if k != 2 or s < 0 else paint, rows, 20)
+        for frac in [0.68, 0.74, 0.8, 0.86]:
+            u = a.lerp(e, frac)
+            shaft(upper, black, u, u + (e - a) * 0.035, (35 - 5 * (frac - 0.68) / 0.18) * size)
+        plate(
+            lower,
+            c,
+            [armrow(y, r * size) for y, r in [(362, 35), (387, 36), (441, 24)]],
+            0,
+            0.8,
+            edging=trim if k == 1 else black,
+        )
+        tube(
+            lower,
+            trim if k == 1 else metal,
+            [e.lerp(w, t) + V((0, 0, d * size)) for t, d in [(0.26, 41), (0.4, 42), (0.78, 30)]],
+            2.2,
+        )
+        ball(lower, sole, e, (29 * size, 32 * size, 32 * size))
+        if k == 2:
+            plate(
+                upper, c, [armrow(y, r) for y, r in [(245, 38), (265, 37), (305, 33)]], 1.42 * s, 0.81, edging=dark
+            )
+        plate(
+            lower,
+            c,
+            [armrow(y, size * r) for y, r in [(347, 31), (378, 36), (421, 27), (458, 22)]],
+            s * 1.53,
+            0.7,
+            edging=trim if k == 1 else dark,
+        )
+        shaft(lower, dark, w + (e - w) * 0.08, w + Y * 6, 21 * size)
+        shaft(lower, trim, w + (e - w) * 0.12, w + (e - w) * 0.085, 22 * size)
+    for side in [-1, 1]:
+        shaft(lower, dark, e + X * side * 19 * size, e + X * side * 27 * size, 16 * size)
+        shaft(lower, trim, e + X * side * 26 * size, e + X * side * 29 * size, 10 * size)
+    if k != 1:
+        # Articulated pads beneath the primary pauldron.
+        plate(upper, c, [armrow(y, r) for y, r in [(215, 41), (241, 47), (259, 44)]], s * 1.5, 0.92, edging=dark)
+    for i in reversed(range(3 if k == 1 else 1)):
+        start = [158, 176, 174][k] + i * 36
+        widths = [(0, 11), (6, 28), (23, 46), (49, 52), (68, 49)]
+        rows = [armrow(start + y, r * size * (1 - 0.09 * i), 1.22) for y, r in widths]
+        uv = [(front + x, back - x, r * 0.6, max(y, start + 14)) for y, r, d, x, z in rows]
+        hull(upper, atlas, rows, 24, 0.87, uv)
+        plate(
+            upper,
+            c,
+            [(y, r + 3, d + 3, x, z, 1, (-12 if j == 4 else 0)) for j, (y, r, d, x, z) in enumerate(rows[1:])],
+            s * 1.54,
+            1.04,
+            edging=trim if k == 1 else dark,
+        )
+        y, r, d, x, z = rows[-2]
+        for side in [-1, 1]:
+            pos = V((x + s * r * 0.91, y - 4, z + d * side * 0.46))
+            shaft(upper, trim, pos - X * s * 4, pos + X * s * 3, 3, n=8)
+        if not i:
+            pos = V((x + s * (r + 1), y + 3, z))
+            for radius, out, mat in [(12, 3, dark), (9, 5, trim), (7, 6, black), (3, 7, metal)]:
+                shaft(upper, mat, pos - X * s * 3, pos + X * s * out, radius, n=12)
+        if not i and ((k == 2) == (s > 0)):
+            for j in (-1, 1):
+                tube(
+                    upper,
+                    white,
+                    [
+                        (x + s * (r - 4), y - 11 + j * 4, z + 28 + j * 5),
+                        (x + s * (r + 1), y + 3 + j * 4, z + 24 + j * 5),
+                    ],
+                    2.4,
+                )
+
+    finish()
+
+
+def head():
+    region("Head")
+    b = "head"
+    # Facial rings use manually placed landmarks on the three-face atlas.
+    # Separate nasal bridge, orbital sockets, cheekbones, lips and chin in depth.
+    rows = [
+        (35, 31, 33),
+        (48, 40, 42),
+        (56, 42, 47),
+        (67, 43, 49),
+        (76, 43, 50),
+        (82, 42, 49),
+        (88, 42, 48),
+        (94, 42, 50),
+        (101, 41, 51),
+        (106, 40, 51),
+        (109, 39, 50),
+        (112, 38, 51),
+        (116, 37, 52),
+        (120, 36, 52),
+        (123, 35, 52),
+        (125, 34, 51),
+        (129, 31, 50),
+        (135, 26, 50),
+        (140, 19, 48),
+        (144, 10, 45),
+        (146, 3, 41),
+    ]
+    n = 72
+    rings = []
+    fy = [-1, 5, 0][k]
+    for y, w, d in rows:
+        row = []
+        for j in range(n):
+            t = j * TAU / n
+            x = w * sin(t)
+
+            def field(xc, yc, rx, ry):
+                return exp(-(((abs(x) - xc) / rx) ** 2) - ((y - yc) / ry) ** 2)
+
+            z = (d if cos(t) > 0 else 52) * signed(cos(t), 0.79)
+            z += max(0, cos(t)) * (
+                9.5 * field(0, 105, 6, 6)
+                + 6 * field(0, 97, 5, 15)
+                + 4 * field(5, 109, 4, 2.8)
+                - 4 * field(16, 88, 10, 6)
+                + 3 * field(15, 79, 16, 4)
+                + 3 * field(21, 100, 11, 7)
+                + 2.4 * field(0, 120, 11, 3)
+                + 2 * field(0, 125, 10, 2)
+                + 1.6 * field(0, 135, 11, 5)
+            )
+            if y > 124:
+                z += max(0, (y - 124) / 22) * (36 - z) * (0.92 - max(0, cos(t)) * 0.9)
+            # Drop the chin, taper the underside back into the neck;
+            # avoid repeating the face texture around the back of the skull.
+            jaw = max(0, (y - 99) / 47) ** 1.45 * (1 - max(0, cos(t)))
+            yy = y - jaw * 10
+            if cos(t) < 0:
+                z += max(0, (y - 99) / 35) * 8
+            sample = x / 90
+            if abs(sample) > 0.335:
+                sample = copysign(0.335 + 0.059 * min(1, (abs(sample) - 0.335) * 7), x)
+            if cos(t) < 0.35 and k == 2:
+                sample = copysign(0.39, x)
+            if cos(t) < 0:
+                sample = copysign(0.36, x)
+            u = (k + 0.5 + sample) / 3
+            v = max(0.008, min(0.992, (144 - y) / 85))
+            row.append(vertex((x, yy + fy, z), b, (u, v)))
+        rings.append(row)
+    bridge(rings, lambda i, j: face if cos(TAU * (j + 0.5) / n) > -0.1 else skin, n)
+    for s, _ in sides:
+        ball(b, skin, (s * 41, 94 + fy, 0), (6, 14, 9))
+        if k != 0:
+            shaft(b, trim, (s * 44, 100 + fy, 0), (s * 48, 100 + fy, 0), 5)
+            if k == 2:
+                shaft(b, signal, (s * 48, 100 + fy, 0), (s * 49, 100 + fy, 0), 2.1)
+    # A cap under the swept tufts prevents exposed seams when viewed from above.
+    cap = []
+    for i in range(14):
+        row = []
+        for j in range(48):
+            t = j * TAU / 48
+            h = cos(t)
+            a = 0.03 + (1.69 - 0.73 * h - 0.09 * abs(h)) * i / 13
+            row.append(vertex((50 * sin(a) * sin(t), 80 + fy - 66 * cos(a), 62 * sin(a) * h - 4), b))
+        cap.append(row)
+    bridge(cap, hair, 48, caps=False)
+    polygon(cap[0], hair, False)
+    ball(b, hair, (0, 67 + fy, -11), (47, 49, 51), 32, 14)
+    rng = random.Random(72)
+    for i in range(237 if k != 2 else 322):
+        t = (i * 0.618034 % 1) * TAU
+        v = (i + 1) / (237 if k != 2 else 322)
+        a = (0.07 + 0.91 * sqrt(v)) * (1.57 - 0.63 * cos(t))
+
+        def lockpos(theta, lift, ang):
+            return V(
+                (
+                    (48 + lift) * sin(ang) * sin(theta),
+                    80 + fy - (64 + lift) * cos(ang),
+                    (58 + lift) * sin(ang) * cos(theta) - 4,
+                )
+            )
+
+        drift = [0.13, -0.51, 0.05][k] + rng.uniform(-0.18, 0.18)
+        curl = rng.uniform(0.6, 1.13)
+        length = [0.28, 0.47, 0.32][k] * curl
+        depth = [4, 12, 17][k] * curl
+        sweep = 1 if k != 2 else (-1 if a < 1.25 else 1)
+        start = lockpos(t, 0, a - 0.14 * sweep)
+        mid = lockpos(t + drift * 0.3, depth * 0.52, a + 0.075 * sweep)
+        end = lockpos(t + drift, depth if k == 2 else 1, a + length * sweep)
+        if end.z > 32 and end.y > 77 + fy:
+            end.y = 68 + fy + rng.random() * 7
+        r = [4, 5, 3.6][k] * curl
+        tube(
+            b,
+            hair if i % 4 else hair2,
+            [start, start.lerp(mid, 0.55) + V((0, -3, 0)), mid, mid.lerp(end, 0.55), end],
+            [r * 0.6, r, r * 0.92, r * 0.67, 0.38],
+            7,
+        )
+    if k != 0:
+        for s in [-1, 1]:
+            # Temple-to-ear interface shields the edge of the facial UV island.
+            tube(b, black, [(s * 43, 76 + fy, 14), (s * 43, 93 + fy, 11), (s * 39, 107 + fy, 11)], [5, 5, 2], 10)
+            tube(
+                b,
+                trim if k == 1 else scar,
+                [(s * 46, 82 + fy, 14), (s * 46, 94 + fy, 13), (s * 42, 104 + fy, 11)],
+                [1.4, 1.3, 0.6],
+            )
+
+            shaft(b, black, (s * 39, 88 + fy, -2), (s * 49, 88 + fy, -2), 11)
+            shaft(b, trim, (s * 47, 88 + fy, -2), (s * 51, 88 + fy, -2), 8)
+            shaft(b, dark, (s * 51, 88 + fy, -2), (s * 53, 88 + fy, -2), 5)
+    if k == 1:
+        for i in range(9):
+            t = i * 0.1
+            tube(
+                b,
+                hair if i % 3 else hair2,
+                [
+                    (21 - 19 * t, 38, 21),
+                    (-14, 36 + 17 * t, 52),
+                    (-32, 51 + 15 * t, 48 - i),
+                    (-46, 72 + 16 * t, 38 - i),
+                    (-49 + i, 101 + 24 * t, 23 - i),
+                ],
+                [3, 6, 5, 3, 0.4],
+            )
+    if k == 0:
+        for s, _ in sides:
+            p = V((0, 87, 0))
+            for x, x2, r, m in [
+                (39, 50, 27, dark),
+                (48, 56, 25, paint),
+                (55, 59, 21, trim),
+                (58, 60, 17, dark),
+                (60, 61, 14, signal),
+                (61, 62, 12, black),
+            ]:
+                shaft(b, m, p + X * s * x, p + X * s * x2, r, n=32)
+        for j in range(-5, 6):
+            z = j * 5 - 1
+            tube(
+                b,
+                trim if abs(j) == 5 else paint,
+                [(51 * sin(t), 85 - 72 * cos(t), z) for t in [-1.54 + i * 3.08 / 22 for i in range(23)]],
+                4.6,
+            )
+        for s, _ in sides:
+            tube(b, paint, [(s * 49, 75, 4), (s * 41, 44, 24), (s * 22, 33, 43), (0, 41, 55)], [8, 11, 11, 10], 10)
+        box(b, dark, (0, 41, 62), (20, 22, 9), 4)
+        ball(b, scar, (0, 40, 68), (6, 8, 4))
+    finish()
+
+
+def weapon(s, suf):
+    *_, e, w, p = coords(s)
+    if k == 0 and s < 0:
+        region("Charge cannon")
+        axis = (w - e).normalized()
+
+        def ring(b, m, start, end, r, r2=None):
+            shaft(b, m, e + axis * start, e + axis * end, r, r2, n=32, bevel=0.055)
+
+        for m, a, z, r, r2 in [
+            (dark, 2, 69, 38, 46),
+            (trim, 8, 24, 46, 47),
+            (black, 25, 45, 48, 48),
+            (metal, 42, 64, 45, 47),
+            (paint, 51, 153, 49, 52),
+            (dark, 150, 171, 51, 50),
+            (paint, 164, 191, 50, 46),
+            (signal, 189, 193, 45, 45),
+            (steel, 193, 217, 46, 43),
+            (dark, 216, 219, 36, 36),
+        ]:
+            ring("forearm.R", m, a, z, r, r2)
+        u, v = basis(axis)
+        for j in range(8):
+            radial = u * sin(j * pi / 4) + v * cos(j * pi / 4)
+            for r, m, a, z, x in [
+                (48, dark, 60, 146, 6),
+                (52, metal, 74, 128, 2.4),
+                (52, signal, 103, 130, 1.7),
+                (45, black, 194, 213, 1.5),
+            ]:
+                shaft("forearm.R", m, e + axis * a + radial * r, e + axis * z + radial * r, x, n=8)
+        for m, a, z, r in [
+            (metal, 202, 223, 32),
+            (dark, 223, 226, 26),
+            (signal, 226, 228, 22),
+            (dark, 228, 230, 18),
+            (signal, 230, 231, 13),
+            (hot, 231, 232, 8),
+        ]:
+            ring("barrel", m, a, z, r)
+        finish()
+        return
+    region("Gauntlet" + suf)
+    b = "hand" + suf
+    shaft(b, black, w - Y * 5, p + Y * 9, 17, 19)
+    ball(b, dark, p, (17, 18, 23))
+    box(b, black if k == 2 and s < 0 else paint, p + s * X * 14 - Y * 9, (10, 31, 39), 4)
+    for i, digit in enumerate(["index", "middle", "ring", "little", "thumb"]):
+        u = p + V((-s * 12, 0, 16)) if i == 4 else p + V((0, 6, 15 - i * 10))
+        v = u + V((-s * 9, 13, 0))
+        end = v + V((-s * 11, 4, 0))
+        b1 = digit + "1" + suf
+        b2 = digit + "2" + suf
+        ball(b1, metal, u, (6, 7, 6), 10, 6)
+        shaft(b1, dark, u, v, 6, n=10)
+        ball(b2, black, v, (6, 6, 6), 10, 6)
+        shaft(b2, black, v, end, 5, 4, n=10)
+    finish()
+    if k == 0 or (k == 1 and s > 0):
+        return
+    region("Saber" if k == 1 else "Pistol" + suf)
+    b = "weapon" + suf
+    if k == 1:
+        axis = V((-0.31, 0.78, 0.54)).normalized()
+
+        def along(t):
+            return p + axis * t
+
+        for m, u, v, r in [
+            (dark, -61, 65, 10),
+            (trim, -62, -50, 13),
+            (steel, -48, -44, 12),
+            (trim, 26, 42, 14),
+            (metal, 42, 61, 12),
+            (signal, 45, 49, 13),
+            (trim, 58, 63, 17),
+        ]:
+            shaft(b, m, along(u), along(v), r, n=20)
+        shaft(b, signal, along(63), along(385), 8.7, 4.7)
+        shaft(b, signal, along(385), along(473), 4.7, 0.22)
+        for side in [-1, 1]:
+            tube(b, hot, [along(64) + X * 7.5 * side, along(385) + X * 4.4 * side, along(462)], [1.9, 1.3, 0.2])
+    else:
+        # Barrel axis local +Y, grip along -Z. Muzzle points down in rest pose.
+        box(b, dark, p + Z * 9, (21, 26, 58), 3)
+        box(b, black, p + V((0, 40, 31)), (24, 147, 29), 3)
+        box(b, metal, p + V((0, 46, 45)), (25, 125, 11), 2)
+        box(b, dark, p + V((0, 55, 16)), (19, 85, 15), 2)
+        for side in (-1, 1):
+            box(b, signal, p + V((side * 12, 53, 33)), (2, 42, 3))
+            for j in range(5):
+                box(b, sole, p + V((side * 12, -24 + j * 7, 38)), (2.5, 3, 14))
+        for m, r, y1, y2 in [
+            (metal, 11, 108, 121),
+            (steel, 12, 117, 122),
+            (dark, 9, 122, 124),
+            (signal, 4, 124, 125),
+        ]:
+            shaft(b, m, p + V((0, y1, 33)), p + V((0, y2, 33)), r)
+        box(b, dark, p + V((0, 91, 54)), (5, 10, 9))
+    finish()
+
+
+def rot(x=0, y=0, z=0):
+    return (
+        Quaternion((0, 0, 1), radians(z)) @ Quaternion((0, 1, 0), radians(y)) @ Quaternion((1, 0, 0), radians(x))
+    )
+
+
+def animate():
+    # Rotation deltas are authored in the character's reference frame then
+    # converted to local bone space. The same names work for all three rigs.
+    scene = bpy.context.scene
+    scene.render.fps = 30
+    scene.frame_start = 1
+    scene.frame_end = 91
+    rig.animation_data_create()
+    driven = ["pelvis", "chest", "neck", "head", "spine"]
+    driven += [
+        p.name
+        for p in rig.pose.bones
+        if p.name.startswith(
+            ("upper_arm", "forearm", "hand", "weapon", "barrel", "clavicle", "thigh", "shin", "foot", "jet")
+        )
+    ]
+
+    def start(label):
+        action = bpy.data.actions.new(label)
+        action.use_fake_user = True
+        rig.animation_data.action = action
+        return action
+
+    def key(frame, changes, lift=0, recoil=0):
+        for label in driven:
+            pb = rig.pose.bones[label]
+            pb.rotation_mode = "QUATERNION"
+            pb.rotation_quaternion = rest[label].inverted() @ changes.get(label, rot()) @ rest[label]
+            pb.keyframe_insert("rotation_quaternion", frame=frame, group=label)
+        for label, delta in [("pelvis", V((0, 0, lift))), ("barrel", V((0, 0, recoil)))]:
+            if label in rest:
+                pb = rig.pose.bones[label]
+                pb.location = rest[label].inverted() @ delta * scale
+                pb.keyframe_insert("location", frame=frame, group=label)
+
+    idle = start("Idle")
+    for f, t in [(1, 0), (22, 1), (46, 0), (68, -0.55), (91, 0)]:
+        key(
+            f,
+            {
+                "chest": rot(-1.55 * t),
+                "neck": rot(1 * t),
+                "head": rot(0.55 * t, 0, -2 * t),
+                "upper_arm.R": rot(1.7 * t),
+                "upper_arm.L": rot(1.7 * t),
+            },
+            2.1 * t,
+        )
+    action = start(["Charge", "RisingCut", "HoverFire"][k])
+    if k == 0:
+        for f, w, kick in [
+            (1, 0, 0),
+            (11, 0.74, 0),
+            (19, 1, 0),
+            (39, 1, 0),
+            (41, 1, 1),
+            (47, 1, 0),
+            (55, 0.89, 0),
+            (73, 0, 0),
+        ]:
+            key(
+                f,
+                {
+                    "spine": rot(6 * w - 8 * kick, 0, 9 * w),
+                    "chest": rot(0, 0, 5 * w),
+                    "head": rot(-6 * w, 0, -14 * w),
+                    "upper_arm.R": rot(-72 * w, -10 * w, -14 * w),
+                    "forearm.R": rot(-18 * w - 6 * kick),
+                    "upper_arm.L": rot(23 * w),
+                    "forearm.L": rot(-70 * w),
+                    "thigh.L": rot(-12 * w),
+                    "shin.L": rot(20 * w),
+                    "foot.L": rot(-8 * w),
+                },
+                -7 * w,
+                10 * kick,
+            )
+    elif k == 1:
+        for f, w, angle, yaw in [
+            (1, 0, 0, 0),
+            (12, 0.85, 44, -33),
+            (20, 1, 52, -32),
+            (24, 1, 17, -21),
+            (28, 1, -33, 0),
+            (33, 1, -79, 17),
+            (40, 1, -102, 24),
+            (49, 1, -103, 24),
+            (64, 0.6, -47, 6),
+            (80, 0, 0, 0),
+        ]:
+            key(
+                f,
+                {
+                    "spine": rot(7 * w, 0, yaw * 0.45),
+                    "chest": rot(0, 0, yaw * 0.55),
+                    "head": rot(-7 * w, 0, -yaw),
+                    "upper_arm.R": rot(angle * 0.66 - 19 * w, 3 * w, -yaw),
+                    "forearm.R": rot(-26 * w + angle * 0.34),
+                    "weapon.R": rot(angle * 0.42, 3 * w, 0),
+                    "upper_arm.L": rot(43 * w),
+                    "forearm.L": rot(-34 * w),
+                    "thigh.R": rot(-18 * w),
+                    "shin.R": rot(27 * w),
+                    "foot.R": rot(-9 * w),
+                },
+                -12 * w,
+            )
+    else:
+        for f, w, h, kick in [
+            (1, 0, 0, 0),
+            (10, 0.45, 0, 0),
+            (20, 1, 95, 0),
+            (29, 1, 121, 1),
+            (33, 1, 122, 0),
+            (38, 1, 122, -1),
+            (43, 1, 121, 0),
+            (56, 1, 94, 0),
+            (69, 0.33, 6, 0),
+            (78, 0, 0, 0),
+        ]:
+            d = {
+                "spine": rot(6 * w),
+                "head": rot(-17 * w),
+                "thigh.R": rot(-43 * w),
+                "shin.R": rot(75 * w),
+                "foot.R": rot(-11 * w),
+                "thigh.L": rot(7 * w),
+                "shin.L": rot(24 * w),
+            }
+            for s, suf in sides:
+                d["upper_arm" + suf] = rot((-76 - 15 * s) * w, 11 * s * w)
+                d["forearm" + suf] = rot((-28 + 15 * s) * w)
+                d["hand" + suf] = rot(-15 * max(0, -s * kick))
+                d["jet" + suf] = rot(-20 * w)
+            key(f, d, h)
+    # Resolve boot contact from the actual skinned sole vertices. Bake a
+    # pelvis offset per sample without flattening the intentional hover arc.
+    for clip in (idle, action):
+        rig.animation_data.action = clip
+        correction = []
+        for frame in range(1, int(clip.frame_range[1]) + 1):
+            scene.frame_set(frame)
+            graph = bpy.context.evaluated_depsgraph_get()
+            minimum = min(
+                corner[2]
+                for obj in rig.children
+                if " / Leg." in obj.name
+                for corner in obj.evaluated_get(graph).bound_box
+            )
+            pb = rig.pose.bones["pelvis"]
+            dz = -minimum if k != 2 or clip == idle else max(0, -minimum)
+            correction.append(pb.location.copy() + rest["pelvis"].inverted() @ V((0, 0, dz)))
+        for f, offset in enumerate(correction, 1):
+            pb.location = offset
+            pb.keyframe_insert("location", frame=f, group="pelvis")
+    rig.animation_data.action = idle
+    scene.frame_set(1)
+
+
+def build(index):
+    global k, name, floor, front, back, scale
+    k = index
+    name = ["ray", "edge", "kite"][k]
+    floor = [968, 974, 978][k]
+    front = [323, 337, 315][k]
+    back = [1218, 1200, 1222][k]
+    scale = [1.9, 1.78, 1.85][k] / (floor - 14)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    palette()
+    skeleton()
+    torso()
+    head()
+    for s, suf in sides:
+        leg(s, suf)
+        arm(s, suf)
+        weapon(s, suf)
+    animate()
+    for area in bpy.context.screen.areas:
+        if area.type == "VIEW_3D":
+            view = area.spaces.active
+            view.region_3d.view_distance = 3.35
+            view.region_3d.view_location = (0, 0, 0.94)
+            view.region_3d.view_rotation = rot(87, 0, -16)
+            view.shading.color_type = "TEXTURE"
+            view.overlay.show_floor = False
+    bpy.context.preferences.filepaths.save_version = 0
+    bpy.ops.file.pack_all()
+    bpy.ops.wm.save_as_mainfile(filepath=str(OUT / (name + ".blend")), compress=True)
+    # glTF skin transforms are driven by joints. Detach the identity
+    # parent only for export to avoid a redundant transform on every mesh.
+    for obj in list(rig.children):
+        obj.parent = None
+    bpy.context.view_layer.update()
+    bpy.ops.export_scene.gltf(
+        filepath=str(OUT / (name + ".glb")),
+        export_format="GLB",
+        export_animations=True,
+        export_skins=True,
+        export_animation_mode="ACTIONS",
+        export_force_sampling=True,
+        export_yup=True,
+        export_materials="EXPORT",
+    )
+
+
+if __name__ == "__main__":
+    for key in sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else ["ray", "edge", "kite"]:
+        build(["ray", "edge", "kite"].index(key))

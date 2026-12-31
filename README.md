@@ -8,11 +8,19 @@
 
 [艾克斯出擊](docs/launch.png) · [傑洛的光劍](docs/saber.png) · [艾克賽爾出擊](docs/gunner.png) · [冶煉爐實機畫面](docs/foundry.png)
 
-## 新版角色概念設計
+## 第二階段｜3D 模型與骨架
+
+[下載離線角色檢視器 ZIP](https://github.com/a74159753a/3D_rockman/raw/refs/heads/main/downloads/SkyRelay-Studio.zip) · [Blender 原檔、GLB 和動作說明](art/characters/README.md)
+
+解壓縮後開啟 `SkyRelay-Studio.html`，可旋轉三名角色、顯示骨架、拖曳時間軸檢視六段動作。新版模型目前獨立展示，遊戲試玩版仍使用原有模型。
+
+![新版角色的 GLB 渲染畫面](docs/models/lineup.png)
+
+## 第一階段｜角色概念設計
 
 [三人全身圖與建模說明](docs/concepts/README.md) · [四頁設計冊 PDF](https://github.com/a74159753a/3D_rockman/raw/refs/heads/main/docs/concepts/SkyRelay-Characters.pdf)
 
-第一階段的寫實造型提案包含三名角色的正面、側面、背面與配色色票。下方試玩版仍使用現有 3D 模型。
+第一階段的寫實造型提案包含三名角色的正面、側面、背面與配色色票。
 
 ## 直接試玩
 

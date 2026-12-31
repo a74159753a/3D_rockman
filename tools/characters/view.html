@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SKY RELAY ｜ 角色展示間</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        font:
+          15px/1.4 system-ui,
+          'Microsoft JhengHei',
+          sans-serif;
+        --accent: #65daff;
+        --line: #334552;
+      }
+      body {
+        margin: 0;
+        background: #0e1721;
+        color: #f1f6fc;
+        height: 100dvh;
+        display: grid;
+        grid-template-columns: clamp(300px, 26vw, 410px) auto;
+      }
+      aside {
+        display: flex;
+        flex-direction: column;
+        padding: clamp(20px, 3vw, 52px);
+        overflow: auto;
+        gap: clamp(15px, 3.4vh, 48px);
+      }
+      header {
+        font: italic 900 21px Arial;
+        letter-spacing: 0.4px;
+        border-bottom: 1px solid var(--line);
+        padding-bottom: 22px;
+      }
+      header i,
+      b,
+      small {
+        color: var(--accent);
+      }
+      small {
+        font: 700 11px Arial;
+        letter-spacing: 0.15em;
+      }
+      button,
+      a {
+        font: inherit;
+        cursor: pointer;
+        color: inherit;
+        background: transparent;
+        border: 1px solid var(--line);
+        border-radius: 5px;
+        padding: 0.63em 1em;
+        text-decoration: none;
+        text-align: center;
+      }
+      button:hover,
+      a:hover {
+        background: #ffffff14;
+      }
+      button[aria-pressed='true'] {
+        color: var(--accent);
+        border-color: var(--accent);
+        background: color-mix(in srgb, var(--accent) 9%, transparent);
+      }
+      button:focus-visible,
+      a:focus-visible {
+        outline: 2px solid var(--accent);
+      }
+      nav {
+        display: grid;
+        gap: 9px;
+      }
+      nav button {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        text-align: left;
+        padding: 13px 16px;
+        font-size: 17px;
+        font-weight: 650;
+      }
+      nav span {
+        font: 700 12px Arial;
+        letter-spacing: 0.16em;
+      }
+      h1 {
+        font-size: clamp(27px, 2.45vw, 41px);
+        margin: 6px 0 11px;
+        letter-spacing: 0.05em;
+      }
+      p {
+        margin: 0;
+        line-height: 1.75;
+        color: #b8c6d1;
+        font-size: 14px;
+      }
+      #tools,
+      .pair {
+        display: flex;
+        gap: 9px;
+      }
+      .pair {
+        margin-top: 12px;
+      }
+      .pair button,
+      #tools button {
+        flex: 1;
+        padding: 10px 2px;
+        font-size: 14px;
+      }
+      #scrub {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        margin-top: 20px;
+      }
+      #play {
+        padding: 4px 8px;
+        min-width: 40px;
+      }
+      input {
+        accent-color: var(--accent);
+        min-width: 0;
+        flex: 1;
+      }
+      output {
+        font: 12px monospace;
+        color: #cedae6;
+      }
+      footer {
+        margin-top: auto;
+        display: grid;
+        gap: 14px;
+        font-size: 14px;
+      }
+      main {
+        position: relative;
+        min-height: 0;
+        min-width: 0;
+        overflow: hidden;
+        background: radial-gradient(ellipse at 50% 48%, #f2f2ec 0, #b5c3ce 84%, #95a8b8);
+        color: #152538;
+      }
+      canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+        touch-action: none;
+        cursor: grab;
+      }
+      canvas:active {
+        cursor: grabbing;
+      }
+      #views {
+        position: absolute;
+        top: 24px;
+        right: 3%;
+        display: flex;
+        gap: 4px;
+      }
+      #views button {
+        font-size: 13px;
+        background: #ffffff8f;
+        border: 0;
+        padding: 8px 13px;
+      }
+      #views button:hover {
+        background: #fff;
+      }
+      #meta,
+      #help {
+        position: absolute;
+        bottom: 20px;
+        font-size: 13px;
+        pointer-events: none;
+      }
+      #meta {
+        left: 3%;
+        font: 600 12px monospace;
+      }
+      #help {
+        right: 3%;
+      }
+      #notice {
+        position: absolute;
+        top: 46%;
+        left: 12%;
+        width: 76%;
+        text-align: center;
+      }
+      @media (max-height: 710px) and (min-width: 761px) {
+        aside {
+          padding: 18px 25px;
+          gap: 15px;
+        }
+        header {
+          padding-bottom: 10px;
+        }
+        nav button {
+          padding: 8px 12px;
+        }
+        h1 {
+          font-size: 22px;
+        }
+        p {
+          font-size: 13px;
+        }
+        footer {
+          gap: 8px;
+        }
+      }
+      @media (max-width: 760px) {
+        body {
+          grid-template-columns: 1fr;
+          grid-template-rows: minmax(295px, 1fr) auto;
+          height: 100svh;
+        }
+        aside {
+          grid-row: 2;
+          padding: 14px;
+          gap: 12px;
+          max-height: 44svh;
+        }
+        header,
+        #details,
+        #help,
+        aside small {
+          display: none;
+        }
+        nav {
+          display: flex;
+        }
+        nav button {
+          display: grid;
+          gap: 2px;
+          padding: 7px 3px;
+          justify-content: center;
+          flex: 1;
+          text-align: center;
+          font-size: 15px;
+        }
+        nav span {
+          font-size: 10px;
+        }
+        footer {
+          display: flex;
+          gap: 8px;
+          align-items: stretch;
+        }
+        #tools {
+          flex: 2;
+        }
+        footer a {
+          flex: 1;
+          align-content: center;
+          padding: 4px;
+        }
+        #scrub,
+        .pair {
+          margin-top: 8px;
+        }
+        #views {
+          top: 10px;
+          right: 10px;
+        }
+        #views button {
+          padding: 6px 9px;
+        }
+        #meta {
+          bottom: 9px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <aside>
+      <header><i>//</i> SKY RELAY</header>
+      <nav aria-label="角色">
+        <button>艾克斯<span>RAY</span></button><button>傑洛<span>EDGE</span></button
+        ><button>艾克賽爾<span>KITE</span></button>
+      </nav>
+      <div id="details">
+        <small>CHARACTER STUDY &nbsp; / &nbsp; 02</small>
+        <h1></h1>
+        <p></p>
+      </div>
+      <div>
+        <small>MOTION</small>
+        <div class="pair"><button id="idle">待機</button><button id="skill"></button></div>
+        <div id="scrub">
+          <button id="play" aria-label="暫停">Ⅱ</button
+          ><input type="range" min="0" max="1000" value="0" aria-label="動作進度" /><output></output>
+        </div>
+      </div>
+      <footer>
+        <div id="tools">
+          <button id="bones" aria-pressed="false">骨架</button
+          ><button id="spin" aria-pressed="false">自動旋轉</button>
+        </div>
+        <a id="save">下載 GLB</a>
+      </footer>
+    </aside>
+    <main>
+      <canvas></canvas>
+      <div id="views">
+        <button>正面</button><button>右側</button><button>背面</button><button>近景</button
+        ><button>重設</button>
+      </div>
+      <div id="notice">載入模型中…</div>
+      <div id="meta"></div>
+      <div id="help">拖曳旋轉　滾輪縮放　右鍵平移</div>
+    </main>
+    <script type="module" src="./viewer.js"></script>
+  </body>
+</html>
