@@ -1,5 +1,6 @@
 // Campaign data survives changes to meshes, renderers and scene objects.
 // IDs follow campaign.js. Only completed main missions grant equipment.
+import { budget, validateTraining, spent } from './training.js'
 import { pilots, stages, unlocked } from './campaign.js'
 
 export const cores = [
@@ -51,6 +52,7 @@ export function normalize(raw = {}) {
   return {
     cleared,
     records,
+    training: validateTraining(raw.training, { cleared, records }),
     checkpoint,
     level: validLevel(raw.level, cleared) ? raw.level : 0,
     unit: validUnit(raw.unit) ? raw.unit : 0,
@@ -102,6 +104,11 @@ export function restore(current, text) {
     compatible: current.compatible,
   })
   for (const [i, r] of Object.entries(current.records)) record(result, i, r.seconds, r.chips)
+  // Allocations are alternatives, not cumulative purchases. Keep each
+  // local build unless it is empty, then use that pilot's imported one.
+  result.training = current.training.map((row, i) =>
+    spent(row) ? row.slice() : incoming.training[i].slice(),
+  )
   return result
 }
 function record(data, i, seconds, chips) {
@@ -124,6 +131,7 @@ export function saveArena(data, g) {
 export function completeMission(data, g) {
   if (g.mode !== 'won' || !validLevel(g.level, data.cleared)) return ''
   const i = g.level
+  const before = budget(data)
   const fresh = !data.cleared.includes(i)
   if (fresh) data.cleared.push(i)
   if (data.checkpoint?.level === i) data.checkpoint = null
@@ -134,6 +142,9 @@ export function completeMission(data, g) {
   if (fresh && i < 8 && unlocked(8, data.cleared)) messages.push('已解鎖　雅各外環')
   if (fresh && i === 8) messages.push('已解鎖　方舟最深處')
   if (i === 9) messages.push('戰役完成　結局紀錄 ' + data.endings.length + ' / 3')
+  const earned = budget(data) - before
+  if (earned) messages.push('每位角色獲得 ' + earned + ' 點強化點，返回選關可配點。')
+  if (!before && earned) messages.push('全員開放特殊武器　按 K 或點「特武」施放')
   return messages.join('\n')
 }
 export function clock(seconds) {

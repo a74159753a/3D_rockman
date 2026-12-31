@@ -60,6 +60,7 @@
           <section class="pilots">
             <div class="row-title">
               <h2>出擊角色</h2>
+              <button id="train">角色強化</button>
               <button id="equipment">裝備核心</button>
             </div>
             <div id="units"></div>
@@ -81,6 +82,32 @@
         <div class="foot"><span>《洛克人 X8》非官方後日談</span><span id="storage"></span></div>
       </div>
     </section>
+    <dialog id="workshop" class="terminal" aria-labelledby="training-header">
+      <form method="dialog"><button aria-label="關閉">✕</button></form>
+      <h2 id="training-header">角色強化</h2>
+      <div id="trainees"></div>
+      <div class="tech-layout">
+        <section class="tech-brief">
+          <div id="tech-icon"></div>
+          <small id="tech-label"></small>
+          <h3 id="tech-name"></h3>
+          <p id="tech-description"></p>
+          <strong id="passive-name"></strong>
+          <p id="passive-effect"></p>
+        </section>
+        <section>
+          <div class="tech-stock"><strong>可用強化點</strong><b id="points" aria-live="polite"></b></div>
+          <div id="upgrades"></div>
+          <div class="tech-stock">
+            <span id="chip-progress"></span><button id="apply">完成配點　›</button>
+          </div>
+        </section>
+      </div>
+      <p class="tech-notes">
+        每關首次通關，各角色獲得 1 點。各關最高晶片數合計每滿 36 枚再獲得 1
+        點。配點立即生效，可用「−」免費退點。每投入 1 點升 1 級。
+      </p>
+    </dialog>
     <dialog id="cores" class="terminal">
       <form method="dialog"><button aria-label="關閉">✕</button></form>
       <h2>裝備核心</h2>
@@ -123,6 +150,8 @@
         <dd>攻擊，按住可集氣、連斬或連射</dd>
         <dt>WASD　或　方向鍵</dt>
         <dd>控制雙槍射擊方向</dd>
+        <dt>K</dt>
+        <dd>特殊武器，首次通過任一關後開放。可在選關畫面進行角色強化。</dd>
         <dt>Shift</dt>
         <dd>地面或空中衝刺</dd>
         <dt>Esc</dt>
@@ -150,6 +179,7 @@
               <svg viewBox="0 0 16 16"><path fill="#ffce56" d="M8 0h6L9 6h5L4 16l2-7H2z" /></svg>
               <div><i></i></div>
             </div>
+            <div id="special-meter" hidden><span></span><b></b><i></i></div>
           </div>
         </div>
         <div class="stage"><small>STAGE 01</small>雲海風電場</div>
@@ -195,6 +225,7 @@
         <button data-action="left" aria-label="左移">◀</button>
         <button data-action="right" aria-label="右移">▶</button>
         <button data-action="dash">衝刺</button>
+        <button data-action="special" hidden>特武</button>
         <button data-action="jump">跳躍</button>
         <button data-action="fire">攻擊</button>
       </section>

@@ -8,6 +8,24 @@
 
 [艾克斯出擊](docs/launch.png) · [傑洛的光劍](docs/saber.png) · [艾克賽爾出擊](docs/gunner.png) · [冶煉爐實機畫面](docs/foundry.png)
 
+## 第五階段｜角色強化與特殊武器
+
+[下載遊戲 ZIP](https://github.com/a74159753a/3D_rockman/raw/refs/heads/main/downloads/SkyRelay-Blue.zip) · [查看角色強化介面](docs/training.png)
+
+首次通過任一關後，全隊開放特殊武器。按 **K** 或觸控「特武」施放，左上角顯示冷卻時間。每次施放需重新按鍵，可與一般攻擊並用。進入首領戰時立即冷卻完畢。
+
+| 出擊角色 | 特殊武器 | 主武器強化 | Lv.4 被動技能 |
+| --- | --- | --- | --- |
+| 艾克斯 | 穿星光軌，沿面向貫穿敵人 | 蓄能重砲每級加 2 傷害 | 瞬時蓄能，蓄滿時間縮短至 0.6 秒 |
+| 傑洛 | 弦月劍波，穿透敵人並消除沿途敵彈 | 第五斬每級加 2 傷害 | 回流劍意，第五斬命中回復一格生命，每斬限一次 |
+| 艾克賽爾 | 星芒散射，沿手動瞄準方向射出五發，無追蹤 | 雙槍從每秒 10 發提升至最多約 17 發 | 滯空增幅，懸停延長至 1.25 秒 |
+
+在選關畫面按「角色強化」。每關首次通關各角色各得 1 點，將各關最高晶片數相加，每滿 36 枚再各得 1 點。重打可提高晶片紀錄。每個角色最多有 15 點，互不占用。
+
+- 主武器、特武強度、特武冷卻各可投入 5 點。特武強度每點增加 2 傷害，散射只強化中央一發。冷卻從 6 秒起，每點縮短 0.5 秒。
+- 每投入 1 點就提升 1 級，從 Lv.1 到 Lv.16。按「−」免費退點。若退至 Lv.4 以下，被動技能會暫停。從首領存檔續玩時，會套用該角色目前的配點。
+- 第四階段的通關和晶片紀錄會自動換算為強化點。匯入時，已配點的角色保留本機設定，其餘角色採用匯入設定。換新版前建議先在「戰績與存檔」匯出 JSON。
+
 ## 第四階段｜戰役流程與存檔
 
 [下載遊戲 ZIP](https://github.com/a74159753a/3D_rockman/raw/refs/heads/main/downloads/SkyRelay-Blue.zip) · [主選單畫面](docs/title.png)
@@ -60,6 +78,7 @@
 | 移動、轉向 | A / D 或 ← / → |
 | 跳躍 | 空白鍵，艾克斯和傑洛也能用 ↑ 或 W |
 | 攻擊 | J，依武器點按、長按或放開 |
+| 特殊武器 | K，首次通關後開放 |
 | 雙槍瞄準 | 方向鍵或 WASD，兩鍵組合可斜射 |
 | 跳過過場 | Enter、空白鍵、Esc 或畫面上的跳過按鈕 |
 | 地面或空中衝刺 | Shift |
@@ -122,6 +141,7 @@ npm run dev
 
 - `src/campaign.js` 定義角色、任務、地形、劇情和解鎖規則。`src/hangar.js` 處理選關與出擊。
 - `src/progress.js` 管理核心、首領存檔、通關與備份合併。`src/base.js` 管理主選單、設定、裝備與戰績。
+- `src/training.js` 計算強化點、配點上限及戰鬥數值，`src/workshop.js` 管理強化介面。
 - `src/game.js` 以每秒 120 步模擬操作與碰撞。`src/weapons.js` 控制武器，`src/combo.js` 將每次命中對應到揮劍動作。`src/encounter.js` 處理環境危險與首領階段。
 - `src/rig.js` 載入所選角色，混合跑跳、衝刺和武器動作。模型讀取失敗時使用 `src/pilot.js` 的輕量角色。`src/models.js` 建立 3D 場景、雜兵和首領。
 - `src/canvasView.js` 負責相容模式。修改角色或敵人模型後，可先執行 `npm run dev`，再用已安裝 Playwright 與 Chromium 的 Python 執行 `python3 tools/characters/bake_atlas.py http://localhost:5173/` 重建 `public/battle.webp`。連接埠依 Vite 輸出調整。

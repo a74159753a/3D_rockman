@@ -55,6 +55,22 @@ const basic = {
 export function sound(type, detail) {
   if (!audio) return
   switch (type) {
+    case 'special':
+      if (detail === 0) {
+        layer('sine', 380, 38, 0.7, 0.48)
+        layer('noise', 5200, 250, 0.55, 0.66)
+        layer('triangle', 2300, 95, 0.35, 0.18, 0.025)
+      } else if (detail === 1) {
+        layer('noise', 8200, 240, 0.48, 0.69, 0, 0.04)
+        layer('sine', 1480, 420, 0.4, 0.13)
+        layer('noise', 4800, 120, 0.37, 0.52, 0.08)
+      } else {
+        for (let i = 0; i < 3; i++) {
+          layer('noise', 7400, 1030, 0.14, 0.52, i * 0.045)
+          layer('triangle', 520 + 110 * i, 62, 0.12, 0.22, i * 0.045)
+        }
+      }
+      break
     case 'fire':
     case 'cannon': {
       const big = type === 'cannon'

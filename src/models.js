@@ -667,3 +667,46 @@ export function hazardView(scene, color) {
     })
   }
 }
+
+export function energyShot(scene, pilot) {
+  const obj = group(scene)
+  if (pilot === 1) {
+    const curve = new T.QuadraticBezierCurve3(
+      new T.Vector3(-0.72, 1.48, 0),
+      new T.Vector3(1.1, 0, 0),
+      new T.Vector3(-0.72, -1.48, 0),
+    )
+    for (const [offset, radius, color] of [
+      [-0.36, 0.03, 0x32ffb0],
+      [0, 0.085, 0x23ffbf],
+      [0, 0.038, 0xffffff],
+    ]) {
+      mesh(
+        obj,
+        new T.TubeGeometry(curve, 28, radius, 6, false),
+        color,
+        offset,
+        0,
+        color === 0xffffff ? 0.07 : 0,
+        1,
+        1,
+        1,
+        true,
+      )
+    }
+    for (let i = 1; i <= 9; i++) {
+      const pt = curve.getPoint(i / 10)
+      flare(obj, pt.x, pt.y, 0, 1.25, 0x10ffac, 0.48)
+    }
+  } else if (pilot === 0) {
+    flare(obj, -0.9, 0, 0, 4, 0x099aff).scale.y = 1.8
+    orb(obj, 0x83fcff, -0.92, 0, 0, 4.3, 0.33, 0.33, true)
+    orb(obj, 0xffffff, -0.75, 0, 0.12, 4, 0.19, 0.2, true)
+    for (const y of [-0.29, 0.29]) orb(obj, 0x52eeff, -1.4, y, 0, 3, 0.06, 0.06, true)
+  } else {
+    flare(obj, -0.3, 0, 0, 2.3, 0xff5a16).scale.y = 0.65
+    orb(obj, 0xff973b, -0.34, 0, 0, 1.5, 0.18, 0.16, true)
+    orb(obj, 0xffffaf, -0.22, 0, 0.06, 1.28, 0.12, 0.11, true)
+  }
+  return obj
+}

@@ -1,6 +1,6 @@
 import { stages } from './campaign.js'
 import { skies } from './sky.js'
-import { cuts } from './weapons.js'
+import { cuts, castingPose } from './weapons.js'
 import { clamp } from './game.js'
 
 const { cos, sin, PI } = Math
@@ -37,15 +37,17 @@ export async function canvasView(canvas, game) {
   const sparks = []
   let lastGame
   function effect(type, x, y) {
-    const large = type === 'explode' || type === 'cannon'
+    const large = type === 'special' || type === 'explode' || type === 'cannon'
     const color =
-      type === 'collect'
-        ? '#ffe681'
-        : type === 'slash'
-          ? '#60ffdd'
-          : type === 'hurt' || type === 'explode'
-            ? '#ff6338'
-            : '#9aeaff'
+      type === 'special'
+        ? ['#67deff', '#58ffd7', '#ffb03e'][pilot]
+        : type === 'collect'
+          ? '#ffe681'
+          : type === 'slash'
+            ? '#60ffdd'
+            : type === 'hurt' || type === 'explode'
+              ? '#ff6338'
+              : '#9aeaff'
     const n = large ? 26 : type === 'jet' ? 2 : 8
     for (let i = 0; i < n; i++) {
       const a = Math.random() * PI * 2,
@@ -221,7 +223,8 @@ export async function canvasView(canvas, game) {
       glow(b.x, -b.y, b.delay < 0.55 ? 0.71 + 0.18 * cos(36 * t) : 0.29, tint)
     }
     if (shot) sprite(196 + pilot * 2, p.x, -p.y - 1, 2.8, p.dir)
-    else sprite(pose(p, pilot, running), p.x, -p.y - 1, 4, p.dir, p.immune && sin(27 * t) > 0)
+    else
+      sprite(pose(castingPose(g), pilot, running), p.x, -p.y - 1, 4, p.dir, p.immune && sin(27 * t) > 0)
     if (!shot && p.charge > 0.12)
       glow(p.x + 0.55 * p.dir, -p.y - 1.18, 0.25 + p.charge * 0.55, '#3cddff')
     for (const o of g.bullets) {
@@ -230,6 +233,34 @@ export async function canvasView(canvas, game) {
       ctx.save()
       ctx.translate(o.x, -o.y)
       ctx.rotate(-Math.atan2(o.vy, o.vx))
+      if (o.special) {
+        if (o.wave) {
+          glow(0, 0, 1.6, '#14ffbe')
+          for (const [x, width, color] of [
+            [-0.36, 0.055, '#39ffc4'],
+            [0, 0.16, '#29ffc4'],
+            [0, 0.063, 'white'],
+          ]) {
+            ctx.beginPath()
+            ctx.moveTo(x - 0.72, -1.48)
+            ctx.quadraticCurveTo(x + 1.1, 0, x - 0.72, 1.48)
+            ctx.strokeStyle = color
+            ctx.lineWidth = width
+            ctx.stroke()
+          }
+        } else if (pilot === 0) {
+          ctx.scale(3, 1)
+          glow(-0.26, 0, 1, '#22caff')
+          oval(-0.34, 0, 0.74, 0.13, 'white')
+          for (const y of [-0.29, 0.29]) oval(-0.48, y, 0.5, 0.032, '#7dffff')
+        } else {
+          ctx.scale(2.7, 1)
+          glow(-0.12, 0, 0.5, '#ff6923')
+          oval(-0.1, 0, 0.25, 0.08, '#fffaa6')
+        }
+        ctx.restore()
+        continue
+      }
       if (!o.hostile) ctx.scale(2.25, 1)
       glow(0, 0, 2 * r, o.hostile ? '#ff341b' : o.pistol ? '#ff8620' : '#23daff')
       oval(0, 0, r * 0.76, r * 0.76, 'white')

@@ -1,4 +1,5 @@
-import { attack } from './weapons.js'
+import { stats } from './training.js'
+import { attack, specialAttack } from './weapons.js'
 import { layout } from './campaign.js'
 import { createBoss, updateBoss, updateHazards, hit } from './encounter.js'
 export const maxHP = 8
@@ -6,7 +7,7 @@ export const dashDelay = 0.72
 export const step = 1 / 120
 export const clamp = (x, a, b) => Math.max(a, Math.min(x, b))
 
-export function createGame(level = 0, pilot = 0, core = null) {
+export function createGame(level = 0, pilot = 0, core = null, build = stats(pilot)) {
   const platforms = layout(level)
   const hazards = [1, 4, 7].includes(level)
     ? [2, 4, 6, 8].map((i) => {
@@ -40,6 +41,7 @@ export function createGame(level = 0, pilot = 0, core = null) {
   return {
     mode: 'ready',
     core,
+    build,
     dashDelay: core === 'wind' ? 0.5 : dashDelay,
     level,
     pilot,
@@ -79,6 +81,7 @@ export function createGame(level = 0, pilot = 0, core = null) {
       grace: 0,
       dash: 0,
       cooldown: 0,
+      special: 0,
       shot: 0,
       run: 0,
       vx: 0,
@@ -89,7 +92,7 @@ export function createGame(level = 0, pilot = 0, core = null) {
       charge: 0,
       hand: -1,
       aim: 0,
-      hover: 0.75,
+      hover: pilot === 2 && build.passive ? 1.25 : 0.75,
       extra: true,
     },
   }
@@ -100,12 +103,22 @@ export function tick(g, keys, emit = () => {}) {
   g.time += step
   const { hero: p, platforms, level, pilot } = g
   const axis = Number(!!keys.right) - Number(!!keys.left)
-  for (const key of ['immune', 'cooldown', 'dash', 'shot', 'buffer', 'grace', 'chain', 'queued'])
-    p[key] = Math.max(0, p[key] - step)
+  for (const key of [
+    'immune',
+    'cooldown',
+    'special',
+    'dash',
+    'shot',
+    'buffer',
+    'grace',
+    'chain',
+    'queued',
+  ])
+    p[key] = p[key] <= step + 1e-9 ? 0 : p[key] - step
   if (p.ground) {
     p.grace = 0.095
     p.extra = true
-    p.hover = 0.75
+    p.hover = pilot === 2 && g.build.passive ? 1.25 : 0.75
   }
   if (keys.jump) p.buffer = 0.13
   if (axis && !p.dash) p.dir = axis
@@ -123,6 +136,7 @@ export function tick(g, keys, emit = () => {}) {
     emit('jump', p.x, p.y)
   }
 
+  if (keys.special) specialAttack(g, keys, emit)
   attack(g, keys, step, emit)
   if (g.mode !== 'playing') return
   const ice = level === 3 && !g.boss.active
@@ -239,6 +253,7 @@ export function tick(g, keys, emit = () => {}) {
       }
     }
   }
+  const wave = pilot === 1 ? g.bullets.find((b) => b.wave) : null
   for (const b of g.bullets) {
     if (b.life <= 0) continue
     const flight = b.hostile && g.core === 'frost' ? step * 0.8 : step
@@ -252,6 +267,11 @@ export function tick(g, keys, emit = () => {}) {
       continue
     }
     if (b.hostile) {
+      if (wave?.life > 0 && Math.abs(wave.x - b.x) < 0.65 && Math.abs(wave.y - b.y) < 1.5) {
+        b.life = 0
+        emit('hit', b.x, b.y)
+        continue
+      }
       if (
         pilot === 1 &&
         p.shot > 0.08 &&
@@ -273,10 +293,15 @@ export function tick(g, keys, emit = () => {}) {
         const boss = e === g.boss
         if (
           e.hp &&
+          !b.pierced?.has(e) &&
           Math.abs(b.x - e.x) < (boss ? 1.32 : 0.82) &&
-          Math.abs(b.y - e.y) < (boss ? 1.17 : 0.67) + (b.power ? 0.31 : 0)
+          Math.abs(b.y - e.y) < (boss ? 1.17 : 0.67) + (b.wave ? 0.85 : b.power ? 0.31 : 0)
         ) {
           hit(g, e, b.damage || 1, emit)
+          if (b.pierced && !boss) {
+            b.pierced.add(e)
+            continue
+          }
           b.life = 0
           break
         }
@@ -288,7 +313,7 @@ export function tick(g, keys, emit = () => {}) {
 }
 
 export function retryBoss(previous) {
-  const g = createGame(previous.level, previous.pilot, previous.core)
+  const g = createGame(previous.level, previous.pilot, previous.core, previous.build)
   g.time = previous.time
   g.shards = previous.shards.map((s) => ({ ...s }))
   g.checkpoint = g.platforms.length - 1
@@ -298,8 +323,8 @@ export function retryBoss(previous) {
   return g
 }
 
-export function resumeArena(checkpoint) {
-  const g = createGame(checkpoint.level, checkpoint.unit, checkpoint.core)
+export function resumeArena(checkpoint, build) {
+  const g = createGame(checkpoint.level, checkpoint.unit, checkpoint.core, build)
   g.time = checkpoint.seconds
   g.shards.forEach((s, i) => {
     s.taken = checkpoint.chips.includes(i)

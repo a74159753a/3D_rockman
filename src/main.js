@@ -4,6 +4,8 @@ import { chargeTime, cuts } from './weapons.js'
 import './style.css'
 import './hangar.css'
 import './base.css'
+import './workshop.css'
+import { kits, loadout } from './training.js'
 import { loadProgress, cores, clock } from './progress.js'
 import { hangar, number, portraits } from './hangar.js'
 import { pilots, stages, forms } from './campaign.js'
@@ -100,7 +102,8 @@ async function recover(error) {
 const data = loadProgress()
 const hub = hangar(data, async ({ level, unit, compatible, status, core, checkpoint }) => {
   enableSound()
-  const next = checkpoint ? resumeArena(checkpoint) : createGame(level, unit, core)
+  const build = loadout(data, unit)
+  const next = checkpoint ? resumeArena(checkpoint, build) : createGame(level, unit, core, build)
   const ready = await prepare(next, compatible, status)
   game = next
   view = ready
@@ -111,6 +114,9 @@ const hub = hangar(data, async ({ level, unit, compatible, status, core, checkpo
   $('.status img').alt = pilots[unit].name
   $('#max').textContent = game.shards.length
   $('#boss').hidden = true
+  $('#special-meter').hidden = $('[data-action="special"]').hidden = !build.unlocked
+  $('#special-meter span').textContent = 'K　' + kits[unit].special
+  $('#special-meter').style.setProperty('--accent', kits[unit].tint)
   $('#attackHint').textContent = ['長按集氣，放開開砲', '五連斬', '方向鍵瞄準'][unit]
   $('[data-action="fire"]').textContent = unit === 2 ? '拖射' : '攻擊'
   shownPhase = checkpoint ? 0 : -1
@@ -138,15 +144,18 @@ const actions = {
   ArrowDown: 'down',
   KeyS: 'down',
   KeyJ: 'fire',
+  KeyK: 'special',
   ShiftLeft: 'dash',
   ShiftRight: 'dash',
 }
 const held = new Map()
 let jump = false,
   dash = false,
+  special = false,
   fire = false
 function press(code, action) {
   if (!game) return
+  if (action === 'special' && !game.build.unlocked) return
   if (action === 'down' && game.pilot !== 2) return
   if (game.mode === 'ready') game.mode = 'playing'
   if (game.mode !== 'playing') return
@@ -155,6 +164,7 @@ function press(code, action) {
   held.set(code, action)
   if (action === 'jump') jump = true
   if (action === 'fire') fire = true
+  if (action === 'special') special = true
   if (action === 'dash') dash = true
 }
 function menu(mode) {
@@ -165,7 +175,7 @@ function menu(mode) {
   }
   drag = aim = null
   $('[data-action="fire"]').style.transform = ''
-  jump = dash = fire = false
+  jump = dash = fire = special = false
   document.querySelectorAll('.held').forEach((b) => b.classList.remove('held'))
   game.mode = mode
   $('#cover').hidden = ['ready', 'playing'].includes(mode)
@@ -194,6 +204,10 @@ function menu(mode) {
   $('main .panel p').textContent =
     mode === 'paused'
       ? pilots[pilot].skill +
+        (game.build.unlocked
+          ? '\nK　' + kits[pilot].special + '　／　冷卻 ' + game.build.delay + ' 秒'
+          : '') +
+        (game.build.passive ? '\n' + kits[pilot].passive + '　' + kits[pilot].bonus : '') +
         '\n' +
         (boss.active ? '首領招式　' + s.attack : s.rule + '\n前往最右端擊破守衛。')
       : mode === 'won'
@@ -223,7 +237,7 @@ function pause() {
 $('#pause').onclick = $('#resume').onclick = pause
 $('#restart').onclick = () => {
   shownPhase = -1
-  game = createGame(game.level, game.pilot, game.core)
+  game = createGame(game.level, game.pilot, game.core, game.build)
   menu('ready')
 }
 $('#retry').onclick = () => {
@@ -298,8 +312,12 @@ function frame(now) {
     t += dt
     if (!filming()) acc += dt
     while (acc >= step) {
-      tick(game, { ...keys, aim, jump, holdJump: keys.jump, dash, fire: keys.fire || fire }, effect)
-      jump = dash = fire = false
+      tick(
+        game,
+        { ...keys, aim, jump, holdJump: keys.jump, dash, special, fire: keys.fire || fire },
+        effect,
+      )
+      jump = dash = fire = special = false
       acc -= step
     }
     if (!filming()) {
@@ -314,6 +332,13 @@ function frame(now) {
       }
     }
     const p = game.hero
+    if (game.build.unlocked) {
+      const meter = $('#special-meter')
+      const text = p.special > 0 ? (Math.ceil(p.special * 10) / 10).toFixed(1) + 's' : '就緒'
+      if (meter.querySelector('b').textContent !== text) meter.querySelector('b').textContent = text
+      meter.querySelector('i').style.transform = 'scaleX(' + (1 - p.special / game.build.delay) + ')'
+      $('[data-action="special"]').classList.toggle('cooling', p.special > 0)
+    }
     const badge = $('#active-core')
     badge.hidden = !game.core
     if (game.core) {

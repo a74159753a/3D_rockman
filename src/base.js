@@ -1,3 +1,4 @@
+import { chipTotal } from './training.js'
 import { pilots, stages, unlocked } from './campaign.js'
 import { cores, backup, restore, clock } from './progress.js'
 import { setVoice } from './cinema.js'
@@ -106,7 +107,7 @@ export function base(data, save, refresh) {
   $('#unequip').onclick = () => equip(null)
 
   function records() {
-    const total = Object.values(data.records).reduce((sum, r) => sum + r.chips, 0)
+    const total = chipTotal(data)
     $('#summary').textContent =
       (data.cleared.includes(9) ? '戰役完成　／　' : '') +
       '任務 ' +
@@ -138,7 +139,7 @@ export function base(data, save, refresh) {
   function showRecords() {
     records()
     $('#save-status').textContent =
-      '更新遊戲前可先匯出存檔。匯入會合併通關紀錄並保留較佳成績，優先保留目前的首領存檔。'
+      '更新遊戲前可先匯出存檔。匯入會合併通關紀錄並保留較佳成績，優先保留目前的首領存檔與已配點的角色設定。'
     $('#records').showModal()
     $('#records').scrollTop = 0
   }

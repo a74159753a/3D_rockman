@@ -83,6 +83,8 @@ def exercise(chromium, html, webgl):
             page.click('#export')
         save = json.loads(event.value.path().read_text())
         assert save['data']['unit'] == 2
+        # The previous version did not include upgrade allocations.
+        del save['data']['training']
         save['data'].update(cleared=list(range(9)), checkpoint={
             'level': 9, 'unit': 2, 'seconds': 20, 'chips': [0, 2, 3], 'core': 'tide',
         })
@@ -91,12 +93,28 @@ def exercise(chromium, html, webgl):
         })
         page.locator('#save-status', has_text='存檔已合併').wait_for()
         page.keyboard.press('Escape')
+        page.click('#train')
+        assert page.inner_text('#points') == '9 / 9'
+        for row in page.locator('.upgrade').all():
+            row.locator('button').last.click()
+        assert '已啟用' in page.inner_text('#passive-name')
+        page.click('#apply')
         page.click('#continue-arena')
         page.click('#skip')
         page.locator('#boss', has_text='1 / 3').wait_for()
         assert page.inner_text('#total') == '03'
         assert '潮汐護盾' in page.inner_text('#active-core')
-        print('Passed portable save and final arena resume', flush=True)
+        assert '星芒散射' in page.inner_text('#special-meter')
+        page.keyboard.press('k')
+        page.wait_for_function('document.querySelector("#special-meter b").textContent.includes("s")')
+        page.keyboard.press('Escape')
+        page.click('#select')
+        page.click('#hangar [data-records]')
+        with page.expect_download() as exported:
+            page.click('#export')
+        updated = json.loads(exported.value.path().read_text())
+        assert updated['data']['training'][2] == [1, 1, 1]
+        print('Passed legacy save, upgrades, special weapon and arena resume', flush=True)
     assert not errors, errors
     browser.close()
 

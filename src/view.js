@@ -1,3 +1,4 @@
+import { castingPose } from './weapons.js'
 import * as T from 'three'
 import { riggedPilot } from './rig.js'
 import { pilot } from './pilot.js'
@@ -6,7 +7,17 @@ import { clamp } from './game.js'
 import { lighting } from './lighting.js'
 import { sky } from './sky.js'
 import { effects, flare } from './effects.js'
-import { platform, windFarm, drone, shard, projectile, guardian, hazardView, box } from './models.js'
+import {
+  platform,
+  windFarm,
+  drone,
+  shard,
+  projectile,
+  energyShot,
+  guardian,
+  hazardView,
+  box,
+} from './models.js'
 
 export function makeView(canvas, game, rig, context) {
   const renderer = new T.WebGLRenderer({ canvas, context, antialias: true, alpha: false })
@@ -50,7 +61,7 @@ export function makeView(canvas, game, rig, context) {
   let shake = 0
   function effect(type, x, y, dir, detail) {
     if (type === 'explode' || type === 'hurt') shake = 0.105
-    if (type === 'cannon' || (type === 'slash' && detail === 5)) shake = 0.15
+    if (type === 'special' || type === 'cannon' || (type === 'slash' && detail === 5)) shake = 0.15
     fx.emit(type, x, y, dir, detail)
   }
   for (const o of gems) flare(o, 0, 0, 0.02, 1.16, 0xffae16, 0.66)
@@ -143,7 +154,9 @@ export function makeView(canvas, game, rig, context) {
     for (const drawBoss of bosses) drawBoss(g.boss, t, Math.sign(p.x - g.boss.x))
     hazards(g.hazards, t)
     hero(
-      shot && shot.angle !== 'boss' ? { ...p, shot: 0, charge: 0, dash: 0, ground: true, immune: 0 } : p,
+      shot && shot.angle !== 'boss'
+        ? { ...p, shot: 0, charge: 0, dash: 0, ground: true, immune: 0 }
+        : castingPose(g),
       t,
       run && !shot,
     )
@@ -170,8 +183,9 @@ export function makeView(canvas, game, rig, context) {
     for (const pair of shots) pair.forEach((o) => (o.visible = false))
     g.bullets.forEach((b, i) => {
       shots[i] ??= [projectile(scene, false, g.pilot === 2), projectile(scene, true)]
-      const obj = shots[i][Number(!!b.hostile)]
-      obj.scale.setScalar(b.power ? 3 : 1)
+      if (b.special) shots[i][2] ??= energyShot(scene, g.pilot)
+      const obj = shots[i][b.special ? 2 : Number(!!b.hostile)]
+      obj.scale.setScalar(b.power && !b.special ? 3 : 1)
       obj.rotation.z = Math.atan2(b.vy, b.vx)
       obj.position.set(b.x, b.y, 0.32)
       obj.visible = true

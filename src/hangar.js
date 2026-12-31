@@ -1,3 +1,5 @@
+import { workshop } from './workshop.js'
+import { loadout } from './training.js'
 import { base } from './base.js'
 import { cores, saveArena, persist, completeMission } from './progress.js'
 import { pilots, stages, prologue, unlocked, fieldNotes, transmissions, finalComms } from './campaign.js'
@@ -15,6 +17,7 @@ export function hangar(data, deploy) {
     return saved
   }
   const menu = base(data, save, render)
+  const training = workshop(data, save, render, portraits)
   function complete(game) {
     const message = completeMission(data, game)
     return save() ? message : message + '\n瀏覽器無法儲存進度，請匯出存檔。'
@@ -68,6 +71,7 @@ export function hangar(data, deploy) {
   function render() {
     const { level, unit, cleared } = data
     menu.update()
+    training.update()
     $('#progress').textContent = '已完成　' + String(cleared.length).padStart(2, '0') + ' / 10'
     $('#storage').textContent = saved ? '進度自動儲存於此瀏覽器' : '無法儲存，進度僅保留至關閉遊戲'
     tiles.forEach((el, i) => {
@@ -88,7 +92,10 @@ export function hangar(data, deploy) {
           '</b>' +
           (done ? '<i aria-label="已完成">✓</i>' : '')
     })
-    units.forEach((el, i) => el.setAttribute('aria-pressed', unit === i))
+    units.forEach((el, i) => {
+      el.setAttribute('aria-pressed', unit === i)
+      el.querySelector('em').textContent = pilots[i].code + '　Lv.' + loadout(data, i).level
+    })
     const s = stages[level]
     $('#target').textContent = number(level) + '　' + s.name
     $('#enemy').textContent = (level === 8 ? '小王' : 'BOSS') + '　' + s.boss

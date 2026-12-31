@@ -61,31 +61,35 @@ export function effects(scene) {
       shot = type === 'fire' || type === 'cannon' || type === 'pistol'
     const hot = blast || type === 'hit' || type === 'hurt'
     const color =
-      type === 'slash'
-        ? 0x10ffd5
-        : type === 'pistol'
-          ? 0xff6231
-          : type === 'charged'
-            ? 0x58ffff
-            : hot
-              ? 0xff7221
-              : jet || shot || type === 'dash'
-                ? 0x36dfff
-                : 0xffc13c
+      type === 'special'
+        ? [0x39dfff, 0x35ffcb, 0xff8532][detail]
+        : type === 'slash'
+          ? 0x10ffd5
+          : type === 'pistol'
+            ? 0xff6231
+            : type === 'charged'
+              ? 0x58ffff
+              : hot
+                ? 0xff7221
+                : jet || shot || type === 'dash'
+                  ? 0x36dfff
+                  : 0xffc13c
     const size =
-      type === 'cannon'
-        ? 2.5
-        : type === 'pistol'
-          ? 0.63
-          : type === 'slash' && detail === 5
-            ? 2.2
-            : blast
-              ? 3
-              : jet
-                ? 0.72
-                : shot
-                  ? 1.1
-                  : 0.83
+      type === 'special'
+        ? 3
+        : type === 'cannon'
+          ? 2.5
+          : type === 'pistol'
+            ? 0.63
+            : type === 'slash' && detail === 5
+              ? 2.2
+              : blast
+                ? 3
+                : jet
+                  ? 0.72
+                  : shot
+                    ? 1.1
+                    : 0.83
     const flash = bursts[burst++ % bursts.length]
     const angle = type === 'pistol' ? detail : 0
     flash.material.rotation = angle * dir
