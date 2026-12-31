@@ -32,15 +32,22 @@ def check_studio(chromium, html, webgl):
         args=['--enable-unsafe-swiftshader' if webgl else '--disable-webgl'],
     )
     page = browser.new_page(viewport={'width': 980, 'height': 680}, offline=True)
+    page.set_default_timeout(120000)  # Software WebGL can be slow on headless CI.
     errors = []
     page.on('pageerror', lambda err: errors.append(str(err)))
     page.on('request', lambda req: errors.append(req.url) if req.url.startswith('http') else None)
     if not webgl:
         # Exercise the decoder used on older Chromium versions.
         page.evaluate('Uint8Array.fromBase64 = undefined')
-    page.set_content(html, timeout=60000)
+    page.set_content(html)
     page.locator('#status').wait_for(state='hidden')
     assert page.locator('#gpu').is_visible() == webgl
+    page.click('#talk')
+    page.wait_for_function("parseFloat(document.querySelector('output').value) > .06")
+    page.locator('input').fill('350')
+    assert page.locator('#talk').get_attribute('aria-pressed') == 'true'
+    page.wait_for_function("parseFloat(document.querySelector('output').value) > 1.6")
+    page.click('#idle')
     if webgl:
         page.locator('#mode').click()
         check_pixels(page)
@@ -61,7 +68,9 @@ def check_studio(chromium, html, webgl):
             page.locator('#status').wait_for(state='hidden')
             assert page.locator('#save').get_attribute('download') == name + '.glb'
             check_pixels(page)
-            page.locator('#skill').click()
+            page.click('#talk')
+            page.wait_for_function("parseFloat(document.querySelector('output').value) > .06")
+            page.click('#skill')
             if name == 'edge':
                 page.locator('#combo').click()
                 page.locator('#slow').click()

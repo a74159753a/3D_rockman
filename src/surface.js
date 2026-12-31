@@ -18,6 +18,7 @@ export function finishMesh(mesh) {
     m.roughness = 0.69
     m.envMapIntensity = 0.63
     if (m.map) m.map.anisotropy = 4
+    if (m.name === 'Face') templeFinish(mesh)
     return
   }
   if (m.name.startsWith('Finish /')) {
@@ -44,24 +45,34 @@ export function finishMesh(mesh) {
   m.bumpScale = 0.00032
 }
 
-// The face atlas shares the drawing-space landmarks in build.py. Displace
-// only the front lower jaw. The outer ring stays welded to the skull.
-export function jawMotion(face, kind) {
-  const g = face.geometry
-  const { uv, position } = g.attributes
-  const jaw = new T.BufferAttribute(new Float32Array(position.count * 3), 3)
+// A frontal projection runs out of usable skin past the brow. Feather in
+// unmarked cheek texels in bind space instead of extending eyebrows around
+// the temple. The second sample stays on the same pilot's UV island.
+export function templeFinish(mesh) {
+  const g = mesh.geometry
+  const { position, uv } = g.attributes
+  const blend = new T.BufferAttribute(new Float32Array(position.count * 3), 3)
   for (let i = 0; i < position.count; i++) {
-    const x = Math.abs(uv.getX(i) * 3 - kind - 0.5) * 90
-    const y = 59 + 85 * uv.getY(i)
-    const lower = T.MathUtils.smoothstep(y, 120, 126)
-    const front = 1 - T.MathUtils.smoothstep(x, 9, 31)
-    const weight = lower * front * T.MathUtils.smoothstep(position.getZ(i), 0.025, 0.083)
-    jaw.setXYZ(i, 0, -0.0105 * weight, -0.002 * weight)
+    const x = position.getX(i),
+      y = position.getY(i),
+      z = position.getZ(i)
+    const cell = Math.floor(uv.getX(i) * 3)
+    const angle = Math.atan2(Math.abs(x), z)
+    const mask = T.MathUtils.smoothstep(angle, 0.54, 0.94)
+    const u = 0.247 + 0.044 * Math.sin(67 * z + 7 * y)
+    const v = 0.515 + 0.045 * Math.sin(58 * y - 7 * z)
+    blend.setXYZ(i, (cell + u) / 3, v, mask)
   }
-  g.morphTargetsRelative = true
-  g.morphAttributes.position = [jaw]
-  face.updateMorphTargets()
-  return (opening) => {
-    face.morphTargetInfluences[0] = opening
+  g.setAttribute('temple', blend)
+  mesh.material.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'attribute vec3 temple; varying vec3 vTemple;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vTemple=temple;')
+    shader.fragmentShader =
+      'varying vec3 vTemple;\n' +
+      shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        '#include <map_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(map,vTemple.xy).rgb * 0.84, vTemple.z);',
+      )
   }
 }

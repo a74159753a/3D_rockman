@@ -1,3 +1,8 @@
+import { templeFinish } from '../../src/surface.js'
+import { expression, faceControls } from '../../src/expression.js'
+import launch0 from '../../src/voice/launch0.mp3?url'
+import launch1 from '../../src/voice/launch1.mp3?url'
+import launch2 from '../../src/voice/launch2.mp3?url'
 import { softwareRenderer } from './software.js'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -106,16 +111,29 @@ let model,
   pose = 0,
   bones = false,
   view = 4
+const voice = new Audio()
+let speaking = false
+function stopVoice() {
+  speaking = false
+  voice.pause()
+  press($('#talk'), false)
+}
+voice.onended = () => {
+  if (speaking) {
+    setPlaying(false)
+    dirty = true
+  }
+}
 const slider = $('input')
 const press = (el, value) => el.setAttribute('aria-pressed', String(value))
 function reset(index) {
   view = index
   const close = index === 3
-  const span = close ? 0.74 : pose ? (selected === 1 ? 3.22 : 2.69) : 2.35
-  const width = close ? 0.69 : pose ? (selected === 1 ? 3.55 : 2.03) : 1.38
+  const span = close ? 0.48 : pose ? (selected === 1 ? 3.22 : 2.69) : 2.35
+  const width = close ? 0.41 : pose ? (selected === 1 ? 3.55 : 2.03) : 1.38
   const dist = (Math.max(span, width / camera.aspect) * 0.5) / Math.tan((camera.fov * Math.PI) / 360)
   const angle = [0, -Math.PI / 2, Math.PI, -0.42, -0.56][index]
-  const height = close ? [1.66, 1.54, 1.61][selected] : pose ? (selected === 1 ? 1.3 : 1.06) : 0.94
+  const height = close ? [1.73, 1.61, 1.68][selected] : pose ? (selected === 1 ? 1.3 : 1.06) : 0.94
   const shift = pose && selected === 1 && !close ? 0.27 : 0
   controls.target.set(0, height, shift)
   camera.position.set(dist * Math.sin(angle), height + dist * 0.045, shift + dist * Math.cos(angle))
@@ -149,11 +167,22 @@ $('#gpu').addEventListener('webglcontextlost', useCompatibility)
 
 function setPlaying(value) {
   playing = value
+  if (speaking) {
+    if (!playing) voice.pause()
+    else
+      voice.play().catch(() => {
+        if (speaking && voice.paused) {
+          stopVoice()
+          dirty = true
+        }
+      })
+  }
   $('#play').textContent = value ? 'Ⅱ' : '▶'
   $('#play').setAttribute('aria-label', value ? '暫停' : '播放')
 }
 function animate(skill) {
   if (!model) return
+  stopVoice()
   pose = selected === 1 ? skill : Math.min(skill, 1)
   mixer.stopAllAction()
   const name = ['Idle', ['Charge', 'RisingCut', 'HoverFire'][selected], 'FiveCuts'][pose]
@@ -202,6 +231,7 @@ async function load(index) {
     rig
   glb.scene.traverse((o) => {
     if (!o.isMesh) return
+    if (o.material.name === 'Face') templeFinish(o)
     o.castShadow = true
     o.receiveShadow = true
     o.frustumCulled = false
@@ -215,10 +245,19 @@ async function load(index) {
   helper.material.vertexColors = false
   helper.material.color.setHex(0x00ebff)
   helper.material.toneMapped = false
-  return { ...glb, url, helper, tris, count: rig.bones.length, mixer: new T.AnimationMixer(glb.scene) }
+  return {
+    ...glb,
+    speak: faceControls(glb.scene),
+    url,
+    helper,
+    tris,
+    count: rig.bones.length,
+    mixer: new T.AnimationMixer(glb.scene),
+  }
 }
 async function choose(index) {
   const ticket = ++request
+  stopVoice()
   selected = index
   clearTimeout(watchdog)
   firstFrame = false
@@ -284,9 +323,22 @@ $('#play').onclick = () => setPlaying(!playing)
 $('#skill').onclick = () => animate(1)
 $('#idle').onclick = () => animate(0)
 $('#combo').onclick = () => animate(2)
+$('#talk').onclick = () => {
+  if (!model) return
+  animate(0)
+  spin(false)
+  reset(3)
+  speaking = true
+  press($('#talk'), true)
+  press($('#idle'), false)
+  voice.src = [launch0, launch1, launch2][selected]
+  voice.playbackRate = slow ? 0.5 : 1
+  setPlaying(true)
+}
 let slow = false
 $('#slow').onclick = () => {
   slow = !slow
+  voice.playbackRate = slow ? 0.5 : 1
   press($('#slow'), slow)
 }
 $('#bones').onclick = () => {
@@ -297,6 +349,8 @@ $('#spin').onclick = () => spin(!controls.autoRotate)
 slider.oninput = () => {
   if (!current) return
   setPlaying(false)
+  if (speaking && Number.isFinite(voice.duration))
+    voice.currentTime = (slider.value * voice.duration) / 1000
   current.time = Math.min(0.999999, slider.value / 1000) * current.getClip().duration
   mixer.update(0)
 }
@@ -319,8 +373,11 @@ function frame() {
   if (playing) mixer.update(dt * (slow ? 0.5 : 1))
   controls.update(dt)
   if (!playing && !controls.autoRotate && !dirty) return
-  slider.value = (1000 * current.time) / current.getClip().duration
-  $('output').textContent = current.time.toFixed(2) + 's'
+  const time = speaking ? voice.currentTime : current.time
+  const duration = speaking ? voice.duration : current.getClip().duration
+  model.speak(speaking ? expression('launch' + selected, time) : undefined, time)
+  slider.value = duration ? (1000 * time) / duration : 0
+  $('output').textContent = time.toFixed(2) + 's'
   try {
     render.render(scene, camera)
   } catch (error) {

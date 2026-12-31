@@ -39,6 +39,15 @@ function project(mesh, camera, width, height, out) {
   for (let i = 0; i < position.count; i++) {
     a.fromBufferAttribute(position, i)
     b.fromBufferAttribute(normal, i)
+    if (mesh.morphTargetInfluences) {
+      const morph = mesh.geometry.morphAttributes
+      for (let j = 0; j < mesh.morphTargetInfluences.length; j++) {
+        const amount = mesh.morphTargetInfluences[j]
+        if (!amount) continue
+        a.addScaledVector(tmp.fromBufferAttribute(morph.position[j], i), amount)
+        b.addScaledVector(tmp.fromBufferAttribute(morph.normal[j], i), amount)
+      }
+    }
     p.set(0, 0, 0)
     n.set(0, 0, 0)
     for (let j = 0; j < 4; j++) {
@@ -67,6 +76,7 @@ function drawTriangles(mesh, verts, frame, depth) {
   const { width, height, data } = frame
   const indices = mesh.geometry.index.array
   const texture = pixels(mesh.material.map)
+  const temple = mesh.geometry.attributes.temple
   const { r, g, b } = mesh.material.color.clone().convertLinearToSRGB()
   for (let i = 0; i < indices.length; i += 3) {
     const A = indices[i] * stride,
@@ -106,8 +116,23 @@ function drawTriangles(mesh, verts, frame, depth) {
           const v = (wa * verts[A + 4] + wb * verts[B + 4] + wc * verts[C + 4]) / z
           const offset =
             4 * (Math.floor(v * texture.height) * texture.width + Math.floor(u * texture.width))
-          for (let channel = 0; channel < 3; channel++)
-            data[dst + channel] = texture.data[offset + channel] * lit
+          if (temple) {
+            const sample = (c) =>
+              wa * temple.getComponent(indices[i], c) +
+              wb * temple.getComponent(indices[i + 1], c) +
+              wc * temple.getComponent(indices[i + 2], c)
+            const side =
+              4 *
+              (Math.floor(sample(1) * texture.height) * texture.width +
+                Math.floor(sample(0) * texture.width))
+            const mix = sample(2)
+            for (let channel = 0; channel < 3; channel++)
+              data[dst + channel] =
+                lit *
+                ((1 - mix) * texture.data[offset + channel] + mix * 0.92 * texture.data[side + channel])
+          } else
+            for (let channel = 0; channel < 3; channel++)
+              data[dst + channel] = texture.data[offset + channel] * lit
         } else {
           data[dst] = 255 * r * lit
           data[dst + 1] = 255 * g * lit

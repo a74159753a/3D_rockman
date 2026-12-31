@@ -1,5 +1,5 @@
 import { dialogueMix, enableSound, sound } from './audio.js'
-import guides from './dialogue.json'
+import { expression } from './expression.js'
 import { stages, pilots, launches, transmissions, finalComms } from './campaign.js'
 
 // Vite's library build embeds every spoken line in the standalone HTML.
@@ -60,7 +60,7 @@ function next() {
   const [id, angle, speaker, text] = queue.shift()
   elapsed = 0
   limit = Math.max(2.8, text.length * 0.26)
-  shot = { angle, progress: 0, guide: guides[id], opening: 0 }
+  shot = { angle, progress: 0, id }
   $('#cinema b').textContent = speaker
   $('#cinema p').textContent = text
   $('#next').hidden = !queue.length
@@ -103,13 +103,7 @@ export function cameraShot(dt) {
     !recording.error
   const time = playing ? recording.currentTime : elapsed
   const duration = playing ? recording.duration : limit
-  if (shot.guide) {
-    const frame = time * 25
-    const i = Math.floor(frame)
-    const a = parseInt(shot.guide[i] || '0', 16),
-      b = parseInt(shot.guide[i + 1] || '0', 16)
-    shot.opening = playing ? (a + (b - a) * (frame - i)) / 15 : 0
-  }
+  if (shot.angle === 'close') Object.assign(shot, expression(shot.id, time))
   shot.progress = Math.min(time / duration, 1)
   $('#cinema i').style.transform = 'scaleX(' + shot.progress + ')'
   if (recording.ended || (!playing && elapsed >= limit) || elapsed > duration / speed + 3) next()

@@ -1,9 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import * as T from 'three'
 import { weather, impact, front } from '../src/atmosphere.js'
-import { jawMotion } from '../src/surface.js'
+import { expression, portraitFrame } from '../src/expression.js'
 import { createGame, tick } from '../src/game.js'
 import { normalize, backup, restore } from '../src/progress.js'
 
@@ -69,43 +68,68 @@ test('audio preferences are validated, saved and kept local during import', () =
 
 const guides = JSON.parse(readFileSync(new URL('../src/dialogue.json', import.meta.url)))
 for (const [unit, id] of ['ray', 'edge', 'kite'].entries()) {
-  test(id + ' voice guides move the jaw of the shipped model without displacing its eyes', () => {
-    for (const key of ['launch', 'end']) {
-      const guide = guides[key + unit]
-      assert.match(guide, /^[0-9a-f]{40,}$/)
-      assert.match(guide, /[a-f]/)
-      assert.match(guide, /00/)
-    }
+  test(id + ' facial mesh has independent upper and lower lips and a stable brow', () => {
     const file = readFileSync(new URL('../art/characters/' + id + '.glb', import.meta.url))
     const end = 20 + file.readUInt32LE(12)
     const json = JSON.parse(file.subarray(20, end))
-    const face = json.meshes
-      .flatMap((m) => m.primitives)
-      .find((p) => json.materials[p.material].name === 'Face')
-    const geo = new T.BufferGeometry()
-    for (const [name, key, size] of [
-      ['position', 'POSITION', 3],
-      ['uv', 'TEXCOORD_0', 2],
-    ]) {
-      const a = json.accessors[face.attributes[key]]
-      const view = json.bufferViews[a.bufferView]
+    const head = json.meshes.find((m) => m.name === 'Expression')
+    assert.deepEqual(head.extras.targetNames, ['Open', 'Round', 'Spread', 'Blink'])
+    const parts = new Map(head.primitives.map((p) => [json.materials[p.material].name, p]))
+    const face = parts.get('Face')
+    for (const label of ['Face', 'Incisors', 'Tongue', 'Oral cavity'])
+      assert.equal(parts.get(label).targets.length, 4)
+    const positions = (i) => {
+      const a = json.accessors[i]
       assert.equal(a.componentType, 5126)
-      const offset = end + 8 + (view.byteOffset || 0) + (a.byteOffset || 0)
-      const data = new Float32Array(file.buffer, file.byteOffset + offset, a.count * size)
-      geo.setAttribute(name, new T.BufferAttribute(data, size))
+      const offset = (entry) =>
+        file.byteOffset +
+        end +
+        8 +
+        (json.bufferViews[entry.bufferView].byteOffset || 0) +
+        (entry.byteOffset || 0)
+      if (!a.sparse) return new Float32Array(file.buffer, offset(a), a.count * 3)
+      const { indices, values, count } = a.sparse
+      assert.equal(indices.componentType, 5123)
+      const target = new Float32Array(a.count * 3)
+      const keys = new Uint16Array(file.buffer, offset(indices), count)
+      const deltas = new Float32Array(file.buffer, offset(values), count * 3)
+      keys.forEach((key, i) => target.set(deltas.subarray(i * 3, i * 3 + 3), key * 3))
+      return target
     }
-    const mesh = new T.Mesh(geo)
-    const speak = jawMotion(mesh, unit)
-    speak(0.8)
-    assert.equal(mesh.morphTargetInfluences[0], 0.8)
-    const jaw = geo.morphAttributes.position[0]
-    let drop = 0
-    for (let i = 0; i < jaw.count; i++) {
-      if (geo.attributes.uv.getY(i) < 0.6) assert.equal(Math.abs(jaw.getY(i)), 0)
-      drop = Math.max(drop, -jaw.getY(i))
+    const rest = positions(face.attributes.POSITION)
+    const [open, round, spread, blink] = face.targets.map((t) => positions(t.POSITION))
+    let lift = 0,
+      drop = 0,
+      closed = 0
+    const eyeHeight = [1.744, 1.634, 1.708][unit]
+    for (let i = 0; i < rest.length; i += 3) {
+      if (rest[i + 1] > eyeHeight - 0.022) {
+        for (const a of [open, round, spread]) assert.equal(Math.abs(a[i + 1]), 0)
+        closed = Math.max(closed, Math.abs(blink[i + 1]))
+      }
+      if (Math.abs(rest[i]) < 0.004 && rest[i + 2] > 0.09) {
+        lift = Math.max(lift, open[i + 1])
+        drop = Math.max(drop, -open[i + 1])
+      }
     }
-    assert.ok(drop > 0.009 && drop < 0.012)
-    speak(0)
-    assert.equal(mesh.morphTargetInfluences[0], 0)
+    assert.ok(lift > 0.002 && drop > 0.01 && drop < 0.014 && closed > 0.005)
+  })
+  test(id + ' uses multiple mouth shapes and returns to rest between lines', () => {
+    for (const key of ['launch' + unit, 'end' + unit]) {
+      const track = guides[key]
+      const poses = Array.from(track, (_, i) => expression(key, i / 25))
+      assert.ok(poses.some((p) => p.opening > 0.6))
+      assert.ok(poses.some((p) => p.round > 0.4))
+      assert.ok(poses.some((p) => p.spread > 0.45))
+      assert.ok(new Set(poses.map(portraitFrame)).size >= 4)
+      assert.equal(poses.at(-1).opening, 0)
+    }
   })
 }
+test('lip closure overrides sound energy and seeking restores the same expression', () => {
+  const shape = expression('launch2', 66 / 25)
+  assert.equal(shape.opening, 0)
+  assert.ok(expression('launch2', 69 / 25).opening > 0.5)
+  assert.deepEqual(expression('launch2', 66 / 25), shape)
+  assert.equal(expression('intro4', 1).opening, 0)
+})

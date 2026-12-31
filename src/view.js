@@ -125,21 +125,21 @@ export function makeView(canvas, game, rig, context) {
       const wide = shot.angle === 'wide',
         close = shot.angle === 'close'
       const x = boss ? g.boss.x : p.x,
-        y = boss ? g.boss.y : p.y + (close ? 1.55 + u * 0.105 : 1.04)
+        y = boss ? g.boss.y : p.y + (close ? [1.73, 1.61, 1.68][g.pilot] : 1.04)
       const span = boss
         ? Math.max(8 - u * 2, 6.5 / camera.aspect)
         : wide
           ? 5 + u * 4
           : close
-            ? Math.max(1.42 - u * 0.37, 0.84 / camera.aspect)
+            ? Math.max(0.86, 0.54 / camera.aspect)
             : 4.8 - u * 2.4
       const d = (span / Math.tan((camera.fov * Math.PI) / 360)) * 0.5
       const angle = boss
         ? -0.5 + u * 0.52
         : wide
           ? 0.28 - u * 0.29
-          : p.dir * (close ? 0.86 - u * 0.34 : 0.62 - u * 0.36)
-      const focus = x + (wide ? u * width * 0.17 : close ? p.dir * 0.16 : 0)
+          : p.dir * (close ? 0.79 : 0.62 - u * 0.36)
+      const focus = x + (wide ? u * width * 0.17 : close ? p.dir * 0.09 : 0)
       camera.position.set(
         focus + d * Math.sin(angle),
         y + d * (wide ? 0.18 : 0.014),
@@ -151,7 +151,7 @@ export function makeView(canvas, game, rig, context) {
     weather(cx, t, g.route.active, shot?.angle === 'close')
     const portrait = shot?.angle === 'close'
     keyLight.position.set(p.x + p.dir * 1.05, p.y + 2.03, 1.23)
-    keyLight.intensity = portrait ? 5.8 : 0
+    keyLight.intensity = portrait ? 3.1 : 0
     track(p.x)
     for (const drawBoss of bosses) drawBoss(g.boss, t, Math.sign(p.x - g.boss.x))
     hazards(g.hazards, t)

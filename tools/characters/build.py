@@ -5,7 +5,7 @@ Z towards the viewer, the origin on the centreline at the top of the sheet.
 
 import sys
 from pathlib import Path
-from math import pi, sin, cos, exp, radians, copysign, sqrt
+from math import tanh, pi, sin, cos, exp, radians, copysign, sqrt
 from collections import defaultdict
 import random
 import bpy
@@ -123,6 +123,7 @@ def finish():
         group = obj.vertex_groups.get(label) or obj.vertex_groups.new(name=label)
         group.add(indices, w, "REPLACE")
     obj.modifiers.new("Armature", "ARMATURE").object = rig
+    return obj
 
 
 def bridge(rings, m, n, close=True, caps=True, smooth=True):
@@ -408,7 +409,9 @@ def torso():
     rows = [(y, w, d, 0, 8 if k == 1 and 210 < y < 280 else 0) for y, w, d in profiles]
     uv = [(front, back, w * (0.88 if y > 170 else 0.73), max(y, 170 if k != 1 else 185)) for y, w, d in profiles]
     hull(weight, atlas, rows, 48, 0.87, uv)
-    hull("neck", skin, [(99, 22, 28, 0, 0), (129, 30, 34, 0, 0), (177, 34, 39, 0, 1)])
+    hull("neck", sole, [(99, 20, 26, 0, -5), (129, 23, 27, 0, -5), (177, 33, 39, 0, 1)])
+    for y in (129,134,139):
+        hull("neck", dark, [(y, 24, 28, 0, -5),(y+3, 25, 29, 0, -5)])
     for y in (143, 149, 155, 161, 167):
         hull("neck", dark, [(y, 37, 44, 0, 0), (y + 5, 38, 45, 0, 0)])
     for s, _ in sides:
@@ -837,78 +840,233 @@ def arm(s, suf):
     finish()
 
 
-def head():
-    region("Head")
-    b = "head"
-    # Facial rings use manually placed landmarks on the three-face atlas.
-    # Separate nasal bridge, orbital sockets, cheekbones, lips and chin in depth.
-    rows = [
-        (35, 31, 33),
-        (48, 40, 42),
-        (56, 42, 47),
-        (67, 43, 49),
-        (76, 43, 50),
-        (82, 42, 49),
-        (88, 42, 48),
-        (94, 42, 50),
-        (101, 41, 51),
-        (106, 40, 51),
-        (109, 39, 50),
-        (112, 38, 51),
-        (116, 37, 52),
-        (120, 36, 52),
-        (123, 35, 52),
-        (125, 34, 51),
-        (129, 31, 50),
-        (135, 26, 50),
-        (140, 19, 48),
-        (144, 10, 45),
-        (146, 3, 41),
+def profile(y, rows):
+    for (a, v), (b, w) in zip(rows, rows[1:]):
+        if y <= b:
+            return v + (w - v) * max(0, (y - a) / (b - a))
+    return rows[-1][1]
+
+
+def sculpt_face(fy):
+    """Concentric sections in drawing units (~2 mm), tied to the head joint."""
+    region("Expression")
+    cavity = material("Oral cavity", (0.032, 0.003, 0.005), 0, 0.92)
+    enamel = material("Incisors", (0.52, 0.42, 0.34), 0, 0.48)
+    tongue = material("Tongue", (0.105, 0.017, 0.021), 0, 0.55)
+    # Keep the eyes about one eye-width apart. Change the cheekbones,
+    # mandibular angle and chin separately, rather than scaling the head.
+    widths = [
+        (35, 30),
+        (54, 39),
+        (73, 40),
+        (88, 39),
+        (96, [39, 38, 40][k]),
+        (104, [37.8, 36, 39][k]),
+        (112, [36, 34, 38][k]),
+        (121, [33.6, 30, 36][k]),
+        (126, [31.8, 27, 34][k]),
+        (131, [28.8, 24, 31][k]),
+        (137, [24, 20, 26][k]),
+        (141, [19, 16, 21][k]),
+        (144, [14, 12, 16][k]),
+        (146, 9),
     ]
-    n = 72
+    depths = [
+        (35, 32),
+        (54, 46),
+        (73, 51),
+        (79, 51),
+        (87, 48),
+        (99, 49),
+        (108, 49),
+        (114, 50),
+        (121, 51),
+        (128, 49),
+        (131, 48),
+        (137, 50),
+        (142, 48),
+        (146, 40),
+    ]
+    # Atlas landmarks measured independently, including the asymmetric smile.
+    eye = [245, 260, 241][k]
+    nose = [469, 482, 462][k]
+    lip = [
+        [574, 575, 572, 569, 571, 574, 571, 569, 572, 575, 574],
+        [577, 579, 578, 577, 578, 580, 578, 577, 578, 579, 576],
+        [554, 560, 561, 560, 559, 559, 555, 548, 541, 535, 519],
+    ][k]
+    center = [368, 368, 371][k]
+    lip_span = [106, 104, 131][k]
+    n = 192
+    seam = 121
+    corners = [11, 12, 12][k]
+    shapes = {s: {} for s in ("Open", "Round", "Spread", "Blink")}
     rings = []
-    fy = [-1, 5, 0][k]
-    for y, w, d in rows:
-        row = []
-        for j in range(n):
+    levels = [35, 44, 52, 59, 65, 69, 72] + list(range(74, 122)) + list(range(121, 147))
+    for row, y in enumerate(levels):
+        bottom = row > levels.index(seam)
+        width = profile(y, widths)
+        depth = profile(y, depths)
+        ring = {}
+        for j in range(-n // 2, n // 2):
             t = j * TAU / n
-            x = w * sin(t)
+            front = max(0, cos(t))
+            x = width * sin(t)
+            ax = abs(x)
 
             def field(xc, yc, rx, ry):
-                return exp(-(((abs(x) - xc) / rx) ** 2) - ((y - yc) / ry) ** 2)
+                return exp(-(((ax - xc) / rx) ** 2) - ((y - yc) / ry) ** 2)
 
-            z = (d if cos(t) > 0 else 52) * signed(cos(t), 0.79)
-            z += max(0, cos(t)) * (
-                9.5 * field(0, 105, 6, 6)
-                + 6 * field(0, 97, 5, 15)
-                + 4 * field(5, 109, 4, 2.8)
-                - 4 * field(16, 88, 10, 6)
-                + 3 * field(15, 79, 16, 4)
-                + 3 * field(21, 100, 11, 7)
-                + 2.4 * field(0, 120, 11, 3)
-                + 2 * field(0, 125, 10, 2)
-                + 1.6 * field(0, 135, 11, 5)
+            # Brow, orbit, corneal bulge, lower lid, cheek and hollow.
+            eye_y = 87.5 - 0.15 * (ax - 15.7)
+            orbit = exp(-(((ax - 15.7) / 7.4) ** 2) - ((y - eye_y) / 4.4) ** 2)
+            eye_mask = exp(-(((ax - 15.7) / 8.3) ** 4))
+            z = (depth if front else 51) * signed(cos(t), 0.77)
+            z += front * (
+                3.1 * field(15, 79, 13, 4)
+                - 4.1 * field(16, 87, 10, 6)
+                + 4.8 * orbit
+                + 1.45 * field(16, 91, 8, 1.7)
+                + 3.1 * field(22, 98, 10, 7)
+                - 0.55 * field(26, 113, 8, 8)
+                # Nasal bridge, tip, nostril wings, columella, philtrum.
+                + 6.6 * field(0, 96, 4.9, 14)
+                + [8.8, 7.3, 9.7][k] * field(0, 105, 5.3, 4.8)
+                + 4.6 * field(5.6, 107, 3.2, 3.3)
+                - 1.8 * field(4.3, 109, 1.9, 1.3)
+                + 1.15 * field(0, 110, 1.7, 2.7)
+                + 0.58 * field(2, 114, 1, 3.6)
+                # Paired upper lip peaks, rounded lower lip and chin pad.
+                + 2.6 * field(3.2, 118.7, 6.3, 2.1)
+                + 3.2 * field(0, 123.3, 9.5, 2.1)
+                - 1.1 * field(0, 129, 9, 2.3)
+                + 1.25 * field(0, 137, 12, 5)
             )
-            if y > 124:
-                z += max(0, (y - 124) / 22) * (36 - z) * (0.92 - max(0, cos(t)) * 0.9)
-            # Drop the chin, taper the underside back into the neck;
-            # avoid repeating the face texture around the back of the skull.
-            jaw = max(0, (y - 99) / 47) ** 1.45 * (1 - max(0, cos(t)))
-            yy = y - jaw * 10
-            if cos(t) < 0:
-                z += max(0, (y - 99) / 35) * 8
-            sample = x / 90
-            if abs(sample) > 0.335:
-                sample = copysign(0.335 + 0.059 * min(1, (abs(sample) - 0.335) * 7), x)
-            if cos(t) < 0.35 and k == 2:
-                sample = copysign(0.39, x)
-            if cos(t) < 0:
-                sample = copysign(0.36, x)
-            u = (k + 0.5 + sample) / 3
-            v = max(0.008, min(0.992, (144 - y) / 85))
-            row.append(vertex((x, yy + fy, z), b, (u, v)))
-        rings.append(row)
-    bridge(rings, lambda i, j: face if cos(TAU * (j + 0.5) / n) > -0.1 else skin, n)
+            jaw = max(0, (y - 101) / 45) ** 1.45 * (1 - front)
+            yy = y - 10 * jaw
+            # Ease the underside back into the neck with a rounded chin.
+            if y > 128:
+                yy -= 0.009 * ax * ax * ((y - 128) / 18) ** 1.7
+            if y > 137:
+                yy -= 0.051 * (y - 137) ** 2
+            if y > 125:
+                z += (y - 125) / 21 * (32 - z) * (0.95 - front * 0.92) - 0.125 * max(0, y - 139) ** 2
+            # Map the features to their actual shape on the sculpt. Avoid
+            # pulling the chin/neck or an ear into the side of a cheek.
+            u = max(-1, min(1, j / corners))
+            lip_y = profile(u, [(i / 5 - 1, v) for i, v in enumerate(lip)])
+            around = exp(-(((y - seam) / 10) ** 2))
+            px = center + x * 9.25
+            px += (u * lip_span - x * 9.25) * around * exp(-((ax / 17) ** 6))
+            # Preserve cheek texel density at grazing angles. The UV
+            # boundary bends away from the hair, ears and chin.
+            outer = max(0, min(1, (abs(t) - 0.58) / 1.03))
+            extent = profile(
+                y, [(45, 208), (68, 231), (85, 277), (102, 276), (117, 250), (129, 221), (144, 133)]
+            )
+            px = px * (1 - outer) + outer * (center + copysign(extent, x))
+            if abs(px - center) > 198:
+                limit = [58, 42, 60][k]
+                px = center + copysign(198 + limit * tanh((abs(px - center) - 198) / limit), x)
+            py = profile(
+                y,
+                [
+                    (35, 23),
+                    (59, 61),
+                    (77, 160),
+                    (87.5, eye),
+                    (108, nose),
+                    (seam, lip_y),
+                    (127, lip_y + 47),
+                    (145, 723),
+                ],
+            )
+            py += eye_mask * (ax - 15.7) * 1.35 * exp(-(((y - 87.5) / 6) ** 2))
+            py = min(719, max(4, py))
+            py += outer * (395 - py) * 0.35
+            if y == seam and bottom and abs(j) >= corners:
+                ring[j] = rings[-1][j]
+                continue
+            gap = max(0, 1 - u * u) ** 0.72
+            yy += around * front * ((lip_y - lip[5]) * 0.058)
+            if y == seam:
+                yy += (0.08 if bottom else -0.08) * gap
+            i = vertex((x, yy + fy, z), "head", ((k + px / 724) / 3, 1 - py / 724))
+            ring[j] = i
+            if front <= 0:
+                continue
+            if y >= 109:
+                if bottom:
+                    chin = min(1, (y - seam) / 10)
+                    drop = 6.35 * gap * (1 - chin) + 4.9 * front * chin
+                    shapes["Open"][i] = (0, drop, -drop * 0.21)
+                else:
+                    shapes["Open"][i] = (0, -1.45 * gap * around, 0.26 * gap * around)
+                lips = exp(-(((y - seam) / 7.5) ** 2) - (ax / 16) ** 4)
+                shapes["Round"][i] = (-x * 0.31 * lips, 0, 3.2 * lips)
+                shapes["Spread"][i] = (x * 0.16 * lips, -0.85 * lips * abs(u), -0.38 * lips)
+            if 77 <= y <= 96:
+                # Two lids converge toward the lower edge of the iris.
+                dy = max(-1.7, min(3.9, 89.3 - y))
+                fall = min(1, (y - 77) / 7, (96 - y) / 5)
+                shapes["Blink"][i] = (0, dy * fall * eye_mask, 1.2 * fall * eye_mask)
+        rings.append(ring)
+    for r, (a, b) in enumerate(zip(rings, rings[1:])):
+        if levels[r] == levels[r + 1]:
+            continue
+        for j in range(-n // 2, n // 2):
+            h = j + 1 if j + 1 < n // 2 else -n // 2
+            polygon([a[j], b[j], b[h], a[h]], face if abs(j + 0.5) < n * 0.26 else skin)
+    for ring in [rings[0], rings[-1]]:
+        polygon(list(ring.values()), skin, False)
+
+    # Fold the lip rims inward, then bridge the two independent boundaries
+    # through the dental arch, shaded oral vault and lower tongue.
+    top = rings[levels.index(seam)]
+    base = rings[levels.index(seam) + 1]
+    prev = top
+    for fraction, recess, mat in [
+        (0.04, 2.4, cavity),
+        (0.1, 2.6, cavity),
+        (0.36, 2.7, enamel),
+        (0.41, 5.4, cavity),
+        (0.74, 5.8, cavity),
+        (0.90, 3.1, tongue),
+        (1, 0, cavity),
+    ]:
+        section = {}
+        for j in range(-corners, corners + 1):
+            a, b = top[j], base[j]
+            if fraction == 1 or a == b:
+                section[j] = b
+                continue
+            fade = 1 - (j / corners) ** 2
+            pt = verts[a].lerp(verts[b], fraction)
+            i = vertex((pt.x / scale, floor - pt.z / scale, -pt.y / scale - recess * fade), "head")
+            section[j] = i
+            for key in ("Open", "Round", "Spread"):
+                delta = V(shapes[key][a]).lerp(V(shapes[key][b]), fraction)
+                if mat == enamel:
+                    delta.y -= 0.17 * abs(sin(j * 0.84)) * fade
+                shapes[key][i] = delta
+        for j in range(-corners, corners):
+            ids = list(dict.fromkeys([prev[j], section[j], section[j + 1], prev[j + 1]]))
+            if len(ids) >= 3:
+                polygon(ids, mat)
+        prev = section
+    obj = finish()
+    obj.shape_key_add(name="Basis")
+    for label, offsets in shapes.items():
+        key = obj.shape_key_add(name=label, from_mix=False)
+        for i, (dx, dy, dz) in offsets.items():
+            key.data[i].co += V((dx, -dz, -dy)) * scale
+
+
+def head():
+    fy = [-1, 5, 0][k]
+    sculpt_face(fy)
+    region("Head")
+    b = "head"
     for s, _ in sides:
         ball(b, skin, (s * 41, 94 + fy, 0), (6, 14, 9))
         if k != 0:

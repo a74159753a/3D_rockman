@@ -1,3 +1,4 @@
+import { portraitFrame } from './expression.js'
 import { front, impact, weather } from './atmosphere.js'
 import { traces } from './telegraph.js'
 import { drawRoute } from './routeView.js'
@@ -181,6 +182,12 @@ export async function canvasView(canvas, game) {
       cy = boss ? b.y : p.y + 1
       span = Math.max((boss ? 7 : wide ? 6 : 3.8) + (wide ? 2 : -0.55) * shot.progress, (4 * h) / w)
     }
+    const close = shot?.angle === 'close'
+    if (close) {
+      cy = p.y + [1.67, 1.55, 1.62][pilot]
+      cx = p.x
+      span = 0.91
+    }
     const scale = h / span
     ctx.setTransform(scale, 0, 0, scale, w / 2 - cx * scale, h / 2 + cy * scale)
     if (!g.route.active) {
@@ -264,7 +271,8 @@ export async function canvasView(canvas, game) {
         b.stun ? '#58ffee' : b.enraged ? '#ff3824' : tint,
       )
     }
-    if (shot) sprite(196 + pilot * 2, p.x, -p.y - 1, 2.8, p.dir)
+    if (close) sprite(224 + 28 * pilot + 2 * portraitFrame(shot), cx, -cy, 0.91, p.dir)
+    else if (shot) sprite(196 + pilot * 2, p.x, -p.y - 1, 2.8, p.dir)
     else
       sprite(pose(castingPose(g), pilot, running), p.x, -p.y - 1, 4, p.dir, p.immune && sin(27 * t) > 0)
     if (!shot && p.charge > 0.12)

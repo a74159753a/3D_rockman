@@ -4,7 +4,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import ray from '../art/characters/ray.glb?url'
 import edge from '../art/characters/edge.glb?url'
 import kite from '../art/characters/kite.glb?url'
-import { finishMesh, jawMotion } from './surface.js'
+import { faceControls } from './expression.js'
+import { finishMesh } from './surface.js'
 import { flare } from './effects.js'
 import { comboTime } from './combo.js'
 import { cuts } from './weapons.js'
@@ -88,11 +89,10 @@ export function riggedPilot(scene, kind, glb) {
   const bones = {}
   const armor = new Map()
   root.updateMatrixWorld()
-  let jaw
+  const speak = faceControls(root)
   root.traverse((o) => {
     if (o.isSkinnedMesh) {
       finishMesh(o)
-      if (o.material.name === 'Face') jaw = jawMotion(o, kind)
       o.frustumCulled = false
       o.castShadow = true
       o.receiveShadow = true
@@ -157,8 +157,7 @@ export function riggedPilot(scene, kind, glb) {
     const dt = Math.min(0.1, t - (lastTime ?? t))
     lastTime = t
     const portrait = shot?.angle === 'close'
-    const speech = portrait ? shot.opening || 0 : 0
-    jaw?.(speech)
+    speak(portrait ? shot : undefined, t)
     // Landing compression and recoil are visual only. Their springs
     // never change the hitbox or authored contact time.
     landing *= Math.exp(-dt * 16)
@@ -208,10 +207,10 @@ export function riggedPilot(scene, kind, glb) {
     pitch('spine', torso * 0.62, cut)
     pitch('chest', torso * 0.38, cut)
     pitch('neck', -lean * 0.42, cut)
-    pitch('head', -lean * 0.48 - 0.27 * sight + 0.026 * speech - 0.017 * breath, cut)
+    pitch('head', -lean * 0.48 - 0.27 * sight - 0.017 * breath, cut)
     const twist = (1 - cut) * (0.115 * moving * wave + (kind === 2 ? p.hand : 1) * kick * 0.14)
     yaw('chest', twist)
-    yaw('head', -twist * 0.72 + (portrait ? -p.dir * (0.165 + 0.08 * sin(t * 1.7)) : 0))
+    yaw('head', -twist * 0.72 + (portrait ? -p.dir * (0.165 + 0.043 * sin(t * 1.7)) : 0))
     for (const side of [-1, 1]) {
       const s = side === -1 ? 'R' : 'L'
       const ankle = side * wave * 0.405 * moving + side * (0.43 * slide + 0.34 * airborne)

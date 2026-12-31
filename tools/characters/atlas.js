@@ -1,3 +1,4 @@
+import { faceControls, portraitPoses } from '../../src/expression.js'
 // Bake the current production meshes for the Canvas 2D renderer. Run from
 // the Vite dev server via bake_atlas.py, never on the player's computer.
 import * as T from 'three'
@@ -11,7 +12,7 @@ export async function bake() {
   const size = 256
   const sheet = document.createElement('canvas')
   sheet.width = size * 14
-  sheet.height = size * 16
+  sheet.height = size * 22
   const ctx = sheet.getContext('2d')
   const renderer = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
   renderer.setSize(size, size)
@@ -64,6 +65,15 @@ export async function bake() {
     renderer.setSize(size * 2, size * 2)
     group.rotation.y = -0.75
     snap(196 + 2 * unit, 2.8, 1)
+    // Dedicated upper-body frames. Only the expression changes, never the
+    // framing or head scale. Keep the existing 512 px full-body sprites.
+    const speak = faceControls(group)
+    group.rotation.y = -1.15
+    for (const [i, marks] of portraitPoses.entries()) {
+      speak(marks)
+      snap(224 + 28 * unit + i * 2, 0.91, [1.67, 1.55, 1.62][unit])
+    }
+    speak()
     group.rotation.y = 0
     renderer.setSize(size, size)
     for (let j = 0; j < 12; j++) hero(k + 1 + j, { run: (j * Math.PI) / 6 }, true)
