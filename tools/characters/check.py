@@ -5,6 +5,7 @@ import json
 import struct
 import bpy
 import numpy as np
+from mathutils.bvhtree import BVHTree
 
 folder = Path(__file__).resolve().parents[2] / "art/characters"
 
@@ -18,6 +19,12 @@ def check(name, clip, joints):
     for obj in objects:
         assert any(m.type == "ARMATURE" and m.object == rig for m in obj.modifiers)
         assert all(abs(sum(g.weight for g in v.groups) - 1) < 1e-4 for v in obj.data.vertices)
+    # Track the front of the chin, not the underside inside the neck seal.
+    face = bpy.data.objects[name + " / Expression"]
+    body = bpy.data.objects[name + " / Body"]
+    chin = min(
+        (v for v in face.data.vertices if v.co.y < -0.084 and abs(v.co.x) < 0.004), key=lambda v: v.co.z
+    ).index
     clips = {"Idle", clip}
     if name == "edge":
         clips.add("FiveCuts")
@@ -35,6 +42,11 @@ def check(name, clip, joints):
                 lead.append(bones["foot.R"].head.y)
                 shoulders.append(bones["upper_arm.R"].head.y - bones["upper_arm.L"].head.y)
             graph = bpy.context.evaluated_depsgraph_get()
+            chin_position = face.evaluated_get(graph).data.vertices[chin].co
+            torso = BVHTree.FromObject(body, graph)
+            # Keep 10 mm for the maximum downward displacement in Open.
+            gap = torso.find_nearest(chin_position)[3]
+            assert gap >= 0.010, (name, action.name, frame, "chin clearance", gap)
             low = 10.0
             for obj in objects:
                 data = obj.evaluated_get(graph).data

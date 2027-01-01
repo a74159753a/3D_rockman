@@ -16,9 +16,15 @@
 
 | 角色 | 可編輯來源 | 即時模型 | 骨數 | 三角面 | 除待機外的測試動作 |
 | --- | --- | --- | ---: | ---: | --- |
-| 艾克斯 | [ray.blend](https://github.com/a74159753a/3D_rockman/raw/refs/heads/main/art/characters/ray.blend) | [ray.glb](https://github.com/a74159753a/3D_rockman/raw/refs/heads/main/art/characters/ray.glb) | 33 | 96,846 | [蓄力開砲](../../docs/models/ray.png) |
-| 傑洛 | [edge.blend](https://github.com/a74159753a/3D_rockman/raw/refs/heads/main/art/characters/edge.blend) | [edge.glb](https://github.com/a74159753a/3D_rockman/raw/refs/heads/main/art/characters/edge.glb) | 43 | 98,402 | [上挑斬與五連斬](../../docs/models/edge-motion.mp4) |
-| 艾克賽爾 | [kite.blend](https://github.com/a74159753a/3D_rockman/raw/refs/heads/main/art/characters/kite.blend) | [kite.glb](https://github.com/a74159753a/3D_rockman/raw/refs/heads/main/art/characters/kite.glb) | 46 | 99,416 | [懸停射擊](../../docs/models/kite.png) |
+| 艾克斯 | [ray.blend](https://github.com/a74159753a/3D_rockman/raw/refs/heads/main/art/characters/ray.blend) | [ray.glb](https://github.com/a74159753a/3D_rockman/raw/refs/heads/main/art/characters/ray.glb) | 33 | 84,810 | [蓄力開砲](../../docs/models/ray.png) |
+| 傑洛 | [edge.blend](https://github.com/a74159753a/3D_rockman/raw/refs/heads/main/art/characters/edge.blend) | [edge.glb](https://github.com/a74159753a/3D_rockman/raw/refs/heads/main/art/characters/edge.glb) | 43 | 104,926 | [上挑斬與五連斬](../../docs/models/edge-motion.mp4) |
+| 艾克賽爾 | [kite.blend](https://github.com/a74159753a/3D_rockman/raw/refs/heads/main/art/characters/kite.blend) | [kite.glb](https://github.com/a74159753a/3D_rockman/raw/refs/heads/main/art/characters/kite.glb) | 46 | 108,834 | [懸停射擊](../../docs/models/kite.png) |
+
+## 頭盔與領甲
+
+[艾克斯](../../docs/models/ray-fit.png) · [傑洛](../../docs/models/edge-fit.png) · [艾克賽爾](../../docs/models/kite-fit.png)
+
+三組近景都使用正交鏡頭，從正面、斜側面及側面檢查臉部露出範圍。頭盔、下顎內襯與護耳跟隨 `head`，軟質護頸跟隨 `neck`，領甲固定在 `chest`。修改 `tools/characters/build.py` 中的 `helmet()` 或 `torso()` 後，請檢查動作中下巴的活動空間。
 
 ## 製作與整合備註
 
@@ -40,6 +46,6 @@ npm ci
 node tools/characters/pack.js
 ```
 
-檢查程式會重開來源檔，檢查貼圖封裝、權重總和、每格頂點與腳底高度，再比對 GLB 的關節、動作與網格。離線檢視器輸出到 `dist/SkyRelay-Studio.html` 和 `downloads/SkyRelay-Studio.zip`。開發時也可執行 `npm run dev`，瀏覽 `/tools/characters/view.html`。
+檢查程式會重開來源檔，檢查貼圖封裝、權重總和、每格頂點、下巴前端與軀幹的間距及腳底高度，再比對 GLB 的關節、動作與網格。離線檢視器輸出到 `dist/SkyRelay-Studio.html` 和 `downloads/SkyRelay-Studio.zip`。開發時也可執行 `npm run dev`，瀏覽 `/tools/characters/view.html`。
 
 若已安裝 Python Playwright 與 Chromium，可在打包後執行 `python3 tools/characters/check_studio.py`。它會離線讀取 ZIP，測試 WebGL 啟動、說話與時間軸定位、手動切換、停用 WebGL 時的三名角色繪製，以及模型損壞時的錯誤提示。

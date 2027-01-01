@@ -9,6 +9,7 @@ import { cuts } from '../../src/weapons.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 
 export async function bake() {
+  const crew = []
   const size = 256
   const sheet = document.createElement('canvas')
   sheet.width = size * 14
@@ -74,6 +75,14 @@ export async function bake() {
       snap(224 + 28 * unit + i * 2, 0.91, [1.67, 1.55, 1.62][unit])
     }
     speak()
+    // Use the same armoured head for the hangar, workshop and health bar.
+    group.rotation.y = -0.93
+    renderer.setSize(320, 320)
+    camera.position.set(0, [1.757, 1.63, 1.716][unit], 10)
+    camera.zoom = 4 / 0.5
+    camera.updateProjectionMatrix()
+    renderer.render(scene, camera)
+    crew.push(renderer.domElement.toDataURL())
     group.rotation.y = 0
     renderer.setSize(size, size)
     for (let j = 0; j < 12; j++) hero(k + 1 + j, { run: (j * Math.PI) / 6 }, true)
@@ -107,5 +116,5 @@ export async function bake() {
       group.clear()
     }
   }
-  return sheet.toDataURL('image/webp', 0.94)
+  return { sheet: sheet.toDataURL('image/webp', 0.94), crew }
 }

@@ -99,6 +99,12 @@ def polygon(ids, m, smooth=True, uv=None):
 
 
 def finish():
+    if part in ("Expression", "Head"):
+        # Seat the whole assembly just forward of the neck pivot. Apply the
+        # fit in bind space with the dental arch 8 mm ahead of the liner.
+        for p in verts:
+            p.y -= (10 if part == "Expression" else 6) * scale
+            p.z += ((floor - 68) * scale - p.z) * .075
     data = bpy.data.meshes.new(part)
     data.from_pydata(verts, [], [f[0] for f in faces])
     for m in mats:
@@ -353,9 +359,9 @@ def torso():
     # Traced half-widths of chest, waist and hip. Depth comes from the profile.
     profiles = [
         [
-            (139, 34, 40),
-            (158, 54, 46),
-            (178, 100, 62),
+            (152, 26, 31),
+            (163, 49, 44),
+            (178, 81, 51),
             (208, 105, 72),
             (242, 96, 85),
             (271, 88, 78),
@@ -369,9 +375,9 @@ def torso():
             (484, 27, 36),
         ],
         [
-            (151, 30, 36),
+            (159, 26, 31),
             (169, 34, 38),
-            (188, 86, 55),
+            (188, 78, 50),
             (208, 87, 63),
             (244, 79, 79),
             (266, 76, 74),
@@ -386,9 +392,9 @@ def torso():
             (487, 42, 46),
         ],
         [
-            (134, 37, 43),
-            (156, 51, 46),
-            (179, 98, 57),
+            (153, 27, 31),
+            (164, 50, 44),
+            (179, 81, 51),
             (210, 104, 69),
             (237, 100, 77),
             (268, 90, 72),
@@ -407,24 +413,69 @@ def torso():
         return blend(y, "chest", "spine", 301, 38) if y < 343 else blend(y, "spine", "pelvis", 376, 32)
 
     rows = [(y, w, d, 0, 8 if k == 1 and 210 < y < 280 else 0) for y, w, d in profiles]
-    uv = [(front, back, w * (0.88 if y > 170 else 0.73), max(y, 170 if k != 1 else 185)) for y, w, d in profiles]
+    uv = [
+        (front, back, w * (0.88 if y > 170 else 0.73), max(y, 170 if k != 1 else 185)) for y, w, d in profiles
+    ]
     hull(weight, atlas, rows, 48, 0.87, uv)
-    hull("neck", sole, [(99, 20, 26, 0, -5), (129, 23, 27, 0, -5), (177, 33, 39, 0, 1)])
-    for y in (129,134,139):
-        hull("neck", dark, [(y, 24, 28, 0, -5),(y+3, 25, 29, 0, -5)])
-    for y in (143, 149, 155, 161, 167):
-        hull("neck", dark, [(y, 37, 44, 0, 0), (y + 5, 38, 45, 0, 0)])
+    # A soft neck seal can turn with the pilot. The rigid gorget stays with
+    # the chest and scoops down at the throat to leave room for the chin.
+    hull(
+        "neck", sole, [(93, 26, 29, 0, 0), (122, 27, 33, 0, 0), (143, 26, 29, 0, 0), (169, 37, 43, 0, 1)], 40
+    )
     for s, _ in sides:
-        if k != 2:
-            plate(
-                "chest",
-                paint,
-                [(139 + k * 13, 38, 45, 0, 0, 1, 6), (159 + k * 9, 46, 52, 0, 0), (182, 60, 60, 0, 0)],
-                s * 1.68,
-                1.36,
-                edging=trim,
+        for dz in (-12, 0, 12):
+            tube(
+                "neck", black, [(s * 24, 112, dz + 3), (s * 24, 139, dz), (s * 33, 162, dz - 5)], [2, 2.5, 3]
             )
+    # The inside lip, flange and clavicle bevel follow one continuous profile.
+    offset = [0, 5, 1][k]
+    rings = []
+    sections = [
+        (146, 29, 34, 9, sole),
+        (133, 30, 36, 18, metal),
+        (131, 34, 39, 18, trim),
+        (132, 36, 41, 18, black),
+        (136, 37, 42, 18, paint),
+        (151, 48, 53, 15, paint),
+        (162, 65, 64, 17, dark),
+        (164, 67, 66, 17, metal),
+        (166, 68, 67, 17, black),
+        (169, 69, 67, 16, black),
+        (184, 64, 53, 13, black),
+        (194, 57, 49, 9, black),
+    ]
+    for y, w, d, drop, _ in sections:
+        band = []
+        for i in range(80):
+            a = TAU * i / 80
+            rise = max(0, cos(a)) ** 2
+            band.append(
+                vertex(
+                    (
+                        w * sin(a) * [1, 0.88, 1][k],
+                        y + offset + drop * rise + 4 * rise**6,
+                        d * cos(a) * (1 if cos(a) > 0 else 0.86) - 2,
+                    ),
+                    "chest",
+                )
+            )
+        rings.append(band)
 
+    def collar_color(i, j):
+        color = sections[i][-1]
+        edge = min(j, 79 - j)
+        if color == paint and (edge == 4 or edge == 18):
+            return metal
+        if color == paint and ((k == 2 and j >= 40) or edge < 4):
+            return black
+        return color
+
+    bridge(rings, collar_color, 80, caps=False)
+    # Flush clasp at the throat, on the slope of the collar.
+    for mat, width, height, lift in [(dark, 10, 9, 1), (trim, 8, 7, 2), (signal, 5, 3, 3)]:
+        box("chest", mat, (0, 171 + offset, 50 + lift), (width * 2, height, 3), 1, rot(41))
+
+    for s, _ in sides:
         for i in range(3):
             y = 292 + i * 21
             plate(
@@ -482,8 +533,6 @@ def torso():
                 edging=trim,
             )
     if k == 2:
-        for s, c in [(-1, black), (1, paint)]:
-            plate("chest", c, [(137, 42, 46, 0, 0), (158, 52, 54, 0, 0), (180, 64, 61, 0, 0)], s * 1.64, 1.5)
         hull(
             "pelvis",
             dark,
@@ -883,8 +932,8 @@ def sculpt_face(fy):
         (121, 51),
         (128, 49),
         (131, 48),
-        (137, 50),
-        (142, 48),
+        (137, 47),
+        (142, 44),
         (146, 40),
     ]
     # Atlas landmarks measured independently, including the asymmetric smile.
@@ -930,8 +979,8 @@ def sculpt_face(fy):
                 + 3.1 * field(22, 98, 10, 7)
                 - 0.55 * field(26, 113, 8, 8)
                 # Nasal bridge, tip, nostril wings, columella, philtrum.
-                + 6.6 * field(0, 96, 4.9, 14)
-                + [8.8, 7.3, 9.7][k] * field(0, 105, 5.3, 4.8)
+                + 5.1 * field(0, 96, 4.9, 14)
+                + [7.1, 6.6, 7.7][k] * field(0, 105, 5.3, 4.8)
                 + 4.6 * field(5.6, 107, 3.2, 3.3)
                 - 1.8 * field(4.3, 109, 1.9, 1.3)
                 + 1.15 * field(0, 110, 1.7, 2.7)
@@ -943,14 +992,15 @@ def sculpt_face(fy):
                 + 1.25 * field(0, 137, 12, 5)
             )
             jaw = max(0, (y - 101) / 45) ** 1.45 * (1 - front)
-            yy = y - 10 * jaw
+            yy = y - 21 * jaw
             # Ease the underside back into the neck with a rounded chin.
             if y > 128:
                 yy -= 0.009 * ax * ax * ((y - 128) / 18) ** 1.7
             if y > 137:
                 yy -= 0.051 * (y - 137) ** 2
-            if y > 125:
-                z += (y - 125) / 21 * (32 - z) * (0.95 - front * 0.92) - 0.125 * max(0, y - 139) ** 2
+            if y > 119:
+                blend_jaw = ((y - 119) / 27) ** 2
+                z += blend_jaw * (32 - z) * (0.95 - front * 0.92) - 0.125 * max(0, y - 139) ** 2
             # Map the features to their actual shape on the sculpt. Avoid
             # pulling the chin/neck or an ear into the side of a cheek.
             u = max(-1, min(1, j / corners))
@@ -981,6 +1031,7 @@ def sculpt_face(fy):
                     (145, 723),
                 ],
             )
+            py -= 2.05 * (y-87.5) * eye_mask * exp(-(((y-87.5)/6)**2))
             py += eye_mask * (ax - 15.7) * 1.35 * exp(-(((y - 87.5) / 6) ** 2))
             py = min(719, max(4, py))
             py += outer * (395 - py) * 0.35
@@ -1062,17 +1113,178 @@ def sculpt_face(fy):
             key.data[i].co += V((dx, -dz, -dy)) * scale
 
 
+def helmet(fy):
+    """A continuous liner from the brow down behind the jaw hinge."""
+    b = "head"
+    azure = material("Ion blue", (0.026, 0.32, 0.57), 0.44, 0.29) if k == 0 else trim
+    lens = material("Ruby lens", (0.64, 0.006, 0.011), 0.31, 0.21, light=0.19) if k == 0 else signal
+    # From the temple to the mandibular angle. The forward seam follows the
+    # cheek instead of crossing the mouth. Run the last two bands under it.
+    rows = [
+        (44, 43, 55, 0.87, 0),
+        (75, 46, 58, 0.96, 0),
+        (92, 44, 57, 1.095, 0),
+        (106, 43, 55, 1.16, -1),
+        (115, 41, 54, 1.09, -2),
+        (123, 38, 52, 0.985, -5),
+        (130, 34, 51, 0.871, -9),
+        (137, 28, 47, 0.675, -13),
+        (142, 17, 40, 0.45, -15),
+        (140, 9, 36, 0.21, -17),
+    ]
+    if k == 0:
+        rows[0] = (52, 38, 45, 0.87, 0)
+    for s, _ in sides:
+        color = black if k == 2 and s < 0 else paint
+        bands = []
+        for y, w, d, start, tilt in rows:
+            band = []
+            for j in range(27):
+                # Recess the first few mm of the rim into the face.
+                t = (0, 0.027, 0.068, 0.105)[j] if j < 4 else 0.105 + (pi - start - 0.105) * (j - 3) / 23
+                a = start + t
+                r = (0.78, 1, 1.015, 1.02)[min(3, j)]
+                z = d * signed(cos(a), 0.83) * r
+                band.append(vertex((s * w * sin(a) * r, y + fy + tilt * min(1, t), z), b))
+            bands.append(band)
+
+        def casing(i, j):
+            if j == 0 or i >= 7:
+                return sole
+            if j == 1:
+                return metal
+            if j == 2:
+                return azure if k != 2 else scar
+            if i <= 4 and j < 12:
+                return color
+            return black
+
+        bridge(bands, casing, 27, close=False, caps=False)
+
+    if k == 0:
+        # The front arch dips only between the eyes. The lower rim wraps
+        # past both ears into the occipital plate without exposing the scalp.
+        edge = [
+            (0, 1.46),
+            (0.15, 1.326),
+            (0.39, 1.268),
+            (0.65, 1.27),
+            (0.96, 1.34),
+            (1.2, 1.42),
+            (1.48, 1.7),
+            (1.92, 1.85),
+            (2.4, 2.01),
+            (pi, 2.06),
+        ]
+        shell = []
+        for f, r in [(i / 25, 1) for i in range(1, 24)] + [
+            (0.95, 1),
+            (0.975, 1),
+            (1, 0.99),
+            (1, 0.94),
+            (1.012, 0.915),
+            (1.012, 0.71),
+        ]:
+            band = []
+            for j in range(96):
+                a = j * TAU / 96
+                t = profile(min(a, TAU - a), edge) * f
+                band.append(
+                    vertex(
+                        (
+                            53 * r * sin(t) * sin(a),
+                            86 - 81 * r * cos(t),
+                            (64 if cos(a) > 0 else 63) * r * sin(t) * cos(a) - 3,
+                        ),
+                        b,
+                    )
+                )
+            shell.append(band)
+
+        def shell_finish(i, j):
+            if i >= 26:
+                return dark
+            if i == 25:
+                return metal
+            if i >= 19 and min(j, 95 - j) < 20:
+                return azure
+            return paint
+
+        bridge(shell, shell_finish, 96, caps=False)
+        polygon(shell[0], paint)
+
+        # Recessed central rail, curved along the dome, with a faceted lens.
+        def crest(rows, mat):
+            rails = []
+            for y, w, z, ridge in rows:
+                rails.append(
+                    [vertex((w * u, y, z + ridge * (1 - abs(u))), b) for u in (-1, -0.88, 0, 0.88, 1)]
+                    + [vertex((w * u, y, z - 8), b) for u in (1, -1)]
+                )
+            bridge(rails, mat, 7, smooth=False)
+
+        crest(
+            [
+                (5, 8, 4, 1),
+                (9, 12, 22, 2),
+                (18, 15, 36, 4),
+                (34, 18, 49, 5),
+                (49, 17, 58, 4),
+                (63, 11, 63, 4),
+                (78, 1, 64, 1),
+            ],
+            paint,
+        )
+        crest([(24, 4, 45, 2), (34, 14, 53, 4), (49, 13, 62, 4), (61, 9, 65, 4), (74, 0.6, 66, 1)], dark)
+        crest([(27, 4, 48, 1), (35, 11, 56, 4), (49, 10.6, 65, 4), (61, 7, 68, 3), (70, 0.6, 68, 1)], lens)
+
+    elif k == 2:
+        # An angular graphite brow guard tucks under the hairline.
+        plate(
+            b,
+            black,
+            [(34, 34, 34, 0, 0), (47, 41, 47, 0, 0), (56, 44, 54, 0, 0, 1, -4), (63, 45, 55, 0, 0, 1, -5)],
+            0,
+            1.29,
+            n=28,
+        )
+        plate(b, scar, [(58, 45, 55, 0, 0, 1, -4), (60, 45, 55.6, 0, 0, 1, -4)], 0, 1.17, n=28)
+    for s, _ in sides:
+        color = black if k == 2 and s < 0 else paint
+        # Fit a shallow ear cup through the shell into the underseal.
+        p = V((0, 88 + fy, 5))
+        size = [1, 0.84, 0.79][k]
+        for x, end, r, m in [
+            (34, 50, 29, sole),
+            (46, 54, 27.6, color),
+            (52, 56, 25, trim),
+            (55, 57, 22.8, metal),
+            (56.5, 58, 19.5, black),
+            (57.5, 59, 15, dark),
+            (58.5, 59.6, 12, metal),
+            (59, 60, 10, lens),
+            (60, 60.5, 7, lens),
+        ]:
+            shaft(b, m, p + X * s * x, p + X * s * end, r * size, n=40)
+        for j in range(6):
+            a = j * TAU / 6
+            center = p + V((58 * s, 16.7 * size * sin(a), 16.7 * size * cos(a)))
+            shaft(b, metal, center, center + X * s * 0.6, 1.1, n=8)
+        # A radial index on each receiver makes it readable in silhouette.
+        for j in range(3):
+            y = 84 + fy + j * 4
+            box(b, trim, (s * 58.2, y, 5 - 17 * size), (0.7, 1.1, 3), 0.25)
+
+
 def head():
     fy = [-1, 5, 0][k]
     sculpt_face(fy)
     region("Head")
     b = "head"
-    for s, _ in sides:
-        ball(b, skin, (s * 41, 94 + fy, 0), (6, 14, 9))
-        if k != 0:
-            shaft(b, trim, (s * 44, 100 + fy, 0), (s * 48, 100 + fy, 0), 5)
-            if k == 2:
-                shaft(b, signal, (s * 48, 100 + fy, 0), (s * 49, 100 + fy, 0), 2.1)
+    helmet(fy)
+    if k == 0:
+        finish()
+        return
     # A cap under the swept tufts prevents exposed seams when viewed from above.
     cap = []
     for i in range(14):
@@ -1080,7 +1292,7 @@ def head():
         for j in range(48):
             t = j * TAU / 48
             h = cos(t)
-            a = 0.03 + (1.69 - 0.73 * h - 0.09 * abs(h)) * i / 13
+            a = 0.03 + (1.43 - 0.49 * h - 0.09 * abs(h)) * i / 13
             row.append(vertex((50 * sin(a) * sin(t), 80 + fy - 66 * cos(a), 62 * sin(a) * h - 4), b))
         cap.append(row)
     bridge(cap, hair, 48, caps=False)
@@ -1090,7 +1302,7 @@ def head():
     for i in range(237 if k != 2 else 322):
         t = (i * 0.618034 % 1) * TAU
         v = (i + 1) / (237 if k != 2 else 322)
-        a = (0.07 + 0.91 * sqrt(v)) * (1.57 - 0.63 * cos(t))
+        a = (0.07 + 0.91 * sqrt(v)) * (1.34 - 0.46 * cos(t))
 
         def lockpos(theta, lift, ang):
             return V(
@@ -1109,7 +1321,9 @@ def head():
         start = lockpos(t, 0, a - 0.14 * sweep)
         mid = lockpos(t + drift * 0.3, depth * 0.52, a + 0.075 * sweep)
         end = lockpos(t + drift, depth if k == 2 else 1, a + length * sweep)
-        if end.z > 32 and end.y > 77 + fy:
+        if k == 2 and end.z > -15:
+            end.y = min(end.y, 67)
+        if end.z > 27 and end.y > 77 + fy:
             end.y = 68 + fy + rng.random() * 7
         r = [4, 5, 3.6][k] * curl
         tube(
@@ -1119,20 +1333,29 @@ def head():
             [r * 0.6, r, r * 0.92, r * 0.67, 0.38],
             7,
         )
-    if k != 0:
-        for s in [-1, 1]:
-            # Temple-to-ear interface shields the edge of the facial UV island.
-            tube(b, black, [(s * 43, 76 + fy, 14), (s * 43, 93 + fy, 11), (s * 39, 107 + fy, 11)], [5, 5, 2], 10)
+    if k == 2:
+        # Sweep the front locks up and back from underneath the slim visor.
+        for j in range(-10, 11):
+            a = 0.096 * j
+            lift = rng.uniform(-4, 8)
+            sweep = rng.uniform(4, 13)
+
+            def tuft(w, y, d):
+                return (w * sin(a) + sweep * (52 - y) / 52, y + abs(j) * 0.48, d * cos(a) + lift * 0.38)
+
             tube(
                 b,
-                trim if k == 1 else scar,
-                [(s * 46, 82 + fy, 14), (s * 46, 94 + fy, 13), (s * 42, 104 + fy, 11)],
-                [1.4, 1.3, 0.6],
+                hair2 if j % 3 else hair,
+                [
+                    tuft(40, 52, 48),
+                    tuft(47, 44, 53),
+                    tuft(50, 31, 49),
+                    tuft(47, 18, 36),
+                    tuft(38, 4 - lift, 8),
+                ],
+                [2.1, 4.1, 4.8, 3.3, 0.2],
+                9,
             )
-
-            shaft(b, black, (s * 39, 88 + fy, -2), (s * 49, 88 + fy, -2), 11)
-            shaft(b, trim, (s * 47, 88 + fy, -2), (s * 51, 88 + fy, -2), 8)
-            shaft(b, dark, (s * 51, 88 + fy, -2), (s * 53, 88 + fy, -2), 5)
     if k == 1:
         for i in range(9):
             t = i * 0.1
@@ -1143,35 +1366,11 @@ def head():
                     (21 - 19 * t, 38, 21),
                     (-14, 36 + 17 * t, 52),
                     (-32, 51 + 15 * t, 48 - i),
-                    (-46, 72 + 16 * t, 38 - i),
-                    (-49 + i, 101 + 24 * t, 23 - i),
+                    (-43, 66 + 13 * t, 38 - i),
+                    (-43 + i, 88 + 18 * t, 30 - i),
                 ],
                 [3, 6, 5, 3, 0.4],
             )
-    if k == 0:
-        for s, _ in sides:
-            p = V((0, 87, 0))
-            for x, x2, r, m in [
-                (39, 50, 27, dark),
-                (48, 56, 25, paint),
-                (55, 59, 21, trim),
-                (58, 60, 17, dark),
-                (60, 61, 14, signal),
-                (61, 62, 12, black),
-            ]:
-                shaft(b, m, p + X * s * x, p + X * s * x2, r, n=32)
-        for j in range(-5, 6):
-            z = j * 5 - 1
-            tube(
-                b,
-                trim if abs(j) == 5 else paint,
-                [(51 * sin(t), 85 - 72 * cos(t), z) for t in [-1.54 + i * 3.08 / 22 for i in range(23)]],
-                4.6,
-            )
-        for s, _ in sides:
-            tube(b, paint, [(s * 49, 75, 4), (s * 41, 44, 24), (s * 22, 33, 43), (0, 41, 55)], [8, 11, 11, 10], 10)
-        box(b, dark, (0, 41, 62), (20, 22, 9), 4)
-        ball(b, scar, (0, 40, 68), (6, 8, 4))
     finish()
 
 

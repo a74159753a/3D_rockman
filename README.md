@@ -8,6 +8,14 @@
 
 [艾克斯出擊](docs/launch.png) · [傑洛的光劍](docs/saber.png) · [艾克賽爾出擊](docs/gunner.png) · [冶煉爐實機畫面](docs/foundry.png)
 
+## 頭盔與護頸
+
+![艾克斯的正面、斜側面與側面](docs/models/ray-fit.png)
+
+[傑洛的三個角度](docs/models/edge-fit.png) · [艾克賽爾的三個角度](docs/models/kite-fit.png) · [三人全身比例](docs/models/lineup.png)
+
+艾克斯的頭盔從額甲延伸到後腦，兩側護耳接上下顎內襯。傑洛保留紅髮與金邊護耳，艾克賽爾採用黑紅眉甲。三人的硬式領甲都固定在胸口，內層護頸隨頸部活動。可在展示間按「說話」後拖曳旋轉，查看張嘴時下巴與領口的距離。
+
 ## 角色近景與說話嘴型
 
 [三人嘴型示範（含配音）](https://github.com/a74159753a/3D_rockman/raw/refs/heads/main/docs/models/dialogue.mp4) · [開口](docs/portrait.png) · [閉口](docs/models/rest.png) · [下載 3D 展示間](https://github.com/a74159753a/3D_rockman/raw/refs/heads/main/downloads/SkyRelay-Studio.zip)
@@ -206,7 +214,7 @@ npm run dev
 - `src/tactics.js` 管理難度、巡邏兵行為與首領攻擊計畫。`src/telegraph.js` 使用已鎖定的彈道為兩種顯示模式繪製攻擊預警。
 - `src/game.js` 以每秒 120 步模擬操作與碰撞。`src/weapons.js` 控制武器，`src/combo.js` 將每次命中對應到揮劍動作。`src/encounter.js` 處理環境危險與首領階段。
 - `src/rig.js` 載入所選角色，混合跑跳、衝刺和武器動作。模型讀取失敗時使用 `src/pilot.js` 的輕量角色。`src/models.js` 建立 3D 場景、雜兵和首領。
-- `src/canvasView.js` 負責相容模式。修改角色或敵人模型後，可先執行 `npm run dev`，再用已安裝 Playwright 與 Chromium 的 Python 執行 `python3 tools/characters/bake_atlas.py http://localhost:5173/` 重建 `public/battle.webp`。連接埠依 Vite 輸出調整。
+- `src/canvasView.js` 負責相容模式。修改角色或敵人模型後，可先執行 `npm run dev`，再用已安裝 Playwright 與 Chromium 的 Python 執行 `python3 tools/characters/bake_atlas.py http://localhost:5173/` 重建 `public/battle.webp`、三張 `crew*.png` 選角與狀態頭像及 `pilot.png`。連接埠依 Vite 輸出調整。
 - `src/view.js` 管理相機與繪製，`src/sky.js` 讀取靜態遠景貼圖，`src/lighting.js` 和 `src/effects.js` 處理材質、光影和戰鬥特效。
 - `src/surface.js` 管理裝甲與臉部材質。`src/expression.js` 管理嘴型時間點與臉部變形。更換出擊或結局配音後，使用已安裝 FFmpeg 的環境執行 `python3 tools/bake_dialogue.py`，重建每秒 25 筆的 `src/dialogue.json`，再依錄音調整 `src/expression.js` 的音節時間點。
 - `src/atmosphere.js` 提供 WebGL 和 Canvas 共用的環境粒子軌跡與衝擊波參數。
