@@ -1,3 +1,5 @@
+import { plume } from './fire.js'
+import { ordnance } from './ordnance.js'
 import { portraitFrame } from './expression.js'
 import { front, impact, weather } from './atmosphere.js'
 import { traces } from './telegraph.js'
@@ -160,7 +162,7 @@ export async function canvasView(canvas, game) {
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.drawImage(
       sky,
-      cw * (col + 0.5 + 0.06 * (clamp(p.x / 92, 0, 1) - 0.5)) - w / fit / 2,
+      cw * (col + 0.5 + 0.06 * (clamp(p.x / g.boss.left, 0, 1) - 0.5)) - w / fit / 2,
       ch * (row + 0.5) - h / fit / 2,
       w / fit,
       h / fit,
@@ -200,7 +202,7 @@ export async function canvasView(canvas, game) {
     }
     const outside = (x, r = 2) => Math.abs(x - cx) > (w / scale) * 0.5 + r
     if (!level && !g.route.active) {
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 5 + g.boss.right / 24; i++) {
         const x = i * 6 + 1 + (cx - 10) * 0.75,
           y = -3.1 + 0.72 * sin(i * 3)
         rect(x - 0.07, y, 0.14, 8, '#2637479c')
@@ -240,6 +242,16 @@ export async function canvasView(canvas, game) {
       ctx.restore()
     }
     for (const a of g.hazards) {
+      if (level === 1 && a.active) {
+        ctx.drawImage(
+          plume(Math.floor(24 * t) % 12),
+          a.x - 1,
+          -a.y - a.height * 1.15,
+          2,
+          a.height * 1.15,
+        )
+        continue
+      }
       const height = a.active || a.timer < 0.84 ? a.height : 0.08
       ctx.globalAlpha = a.active ? 0.88 : 0.29 + 0.16 * sin(t * 20)
       rect(a.x - 0.56, -a.y - height, 1.12, height, tint)
@@ -311,8 +323,13 @@ export async function canvasView(canvas, game) {
         ctx.restore()
         continue
       }
-      if (!o.hostile) ctx.scale(2.25, 1)
-      glow(0, 0, 2 * r, o.hostile ? '#ff341b' : o.pistol ? '#ff8620' : '#23daff')
+      if (o.hostile) {
+        ctx.drawImage(ordnance(level), -0.98, -0.48, 1.6, 0.96)
+        ctx.restore()
+        continue
+      }
+      ctx.scale(2.25, 1)
+      glow(0, 0, 2 * r, o.pistol ? '#ff8620' : '#23daff')
       oval(0, 0, r * 0.76, r * 0.76, 'white')
       ctx.restore()
     }

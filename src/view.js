@@ -32,12 +32,12 @@ export function makeView(canvas, game, rig, context) {
   const track = lighting(scene, renderer)
   const { level, platforms } = game
   const color = parseInt(stages[level].color.slice(1), 16)
-  const fit = sky(scene, camera, level)
+  const fit = sky(scene, camera, level, game.boss.left)
   const route = routeView(scene, game, color)
-  const rotors = level ? [] : windFarm(scene)
+  const rotors = level ? [] : windFarm(scene, game.boss.right)
   const bosses = Array.from({ length: level === 9 ? 3 : 1 }, (_, i) => guardian(scene, level, color, i))
   const warnings = warningView(scene)
-  const hazards = hazardView(scene, color)
+  const hazards = hazardView(scene, color, level)
   if (level) {
     const tint = new T.Color(color)
     for (const obj of scene.children)
@@ -49,7 +49,8 @@ export function makeView(canvas, game, rig, context) {
   platforms.forEach((data, i) => platform(scene, data, i))
   const hero = rig ? riggedPilot(scene, game.pilot, rig) : pilot(scene, game.pilot)
   const gems = game.shards.map(() => shard(scene))
-  const enemies = game.enemies.map((e) => drone(scene, e.kind, level, color))
+  const templates = new Map()
+  const enemies = game.enemies.map((e) => drone(scene, e.kind, level, color, templates))
   const shadow = new T.Mesh(
     new T.CircleGeometry(1, 24),
     new T.MeshBasicMaterial({
@@ -72,9 +73,7 @@ export function makeView(canvas, game, rig, context) {
   }
   for (const o of gems) flare(o, 0, 0, 0.02, 1.16, 0xffae16, 0.66)
   for (const o of enemies) {
-    flare(o, 0, 0, 0.59, 0.85, 0xff3a09, 0.92)
-    if (!level && o.userData.kind !== 1)
-      for (const s of [-1, 1]) flare(o, s * 0.65, -0.176, 0.03, 0.36, 0xff7024, 0.9)
+    flare(o, 0, 0, 0.59, 0.79, color, 0.47)
   }
   const weather = atmosphere(scene, level)
   const keyLight = new T.PointLight(0xffe4ce, 0, 4)
@@ -105,7 +104,7 @@ export function makeView(canvas, game, rig, context) {
       scene.fog.near = depth + 3
       scene.fog.far = depth + 63
     }
-    route(g.route, t)
+    route(g.route, t, g.locks)
     if (cx === undefined || Math.abs(tx - cx) > 40 || g.mode === 'ready') {
       cx = tx
       cy = ty
@@ -184,7 +183,9 @@ export function makeView(canvas, game, rig, context) {
     })
     enemies.forEach((obj, i) => {
       const e = g.enemies[i]
-      obj.visible = e.hp > 0
+      obj.visible = e.hp > 0 && Math.abs(e.x - cx) < width * 0.65 + 3
+      if (!obj.visible) return
+      obj.userData.exhaust?.(t + i * 0.16)
       obj.position.set(e.x, e.y + (g.mode === 'ready' && e.kind !== 1 ? 0.12 * Math.sin(t * 3) : 0), 0)
       obj.rotation.y = clamp((p.x - e.x) * 0.22, -0.72, 0.72)
       obj.rotation.z = e.kind === 1 ? 0 : Math.sin(t * 3 + i) * 0.09
@@ -193,7 +194,7 @@ export function makeView(canvas, game, rig, context) {
     })
     for (const pair of shots) pair.forEach((o) => (o.visible = false))
     g.bullets.forEach((b, i) => {
-      shots[i] ??= [projectile(scene, false, g.pilot === 2), projectile(scene, true)]
+      shots[i] ??= [projectile(scene, false, g.pilot === 2), projectile(scene, true, false, level)]
       if (b.special) shots[i][2] ??= energyShot(scene, g.pilot)
       const obj = shots[i][b.special ? 2 : Number(!!b.hostile)]
       obj.scale.setScalar(b.power && !b.special ? 3 : 1)

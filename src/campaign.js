@@ -162,15 +162,74 @@ export function unlocked(index, cleared) {
     (index < 8 || stages.slice(0, index).every((_, i) => cleared.includes(i)))
   )
 }
+// Elevations through each mission's two new sectors, on either side of the relay.
+// Long, flat service decks at 8 and 22 leave room to land before the shutters.
+const sectors = [
+  [
+    [1, 2.3, 3.5, 3.5, 2.2, 1, 2.4, 3.6, 2.5, 1.2],
+    [2.5, 1, 0.2, 1.6, 3, 4.1, 3, 1.6, 0.6, 1.8],
+  ],
+  [
+    [1, 0.1, -0.8, -0.8, 0.6, 1.9, 3, 2.1, 0.9, 0],
+    [-0.7, 0.4, 1.4, 2.7, 1.4, 0.2, -0.9, -0.9, 0.5, 0.2],
+  ],
+  [
+    [1, 2.5, 1, 0.2, 1.3, 2.7, 3.4, 2, 1, 0.2],
+    [2.4, 3.4, 2.3, 1, 0.1, 1.6, 2.7, 2.7, 1.5, 0.3],
+  ],
+  [
+    [2.9, 3.3, 2, 1.2, 0.3, 1.6, 2.6, 1.6, 0.5, -0.5],
+    [1.7, 2.8, 3.9, 2.4, 1, 0.1, 1.5, 1.5, 2.9, 3],
+  ],
+  [
+    [3.4, 2, 0.5, 1.5, 3, 4, 2.7, 1.2, 2.4, 1.5],
+    [2, 3.4, 2.5, 1, 0.3, 1.7, 3.2, 3.2, 1.9, 1],
+  ],
+  [
+    [1.4, 2.8, 4, 3, 1.5, 2.8, 4.2, 3.1, 2, 3.4],
+    [2.6, 1.2, 2.5, 3.7, 2.5, 1, 2.4, 2.4, 3.9, 2.7],
+  ],
+  [
+    [-0.9, 0.3, 1.7, 0.4, -0.8, 0.6, 2, 0.8, -0.4, -1],
+    [0.4, 1.8, 0.5, -0.8, 0.3, 1.8, 3, 3, 1.7, 0.4],
+  ],
+  [
+    [1.6, 0.2, 1.5, 2.8, 1.5, 0.3, 1.6, 3, 1.7, 0.5],
+    [0.3, 1.8, 3.2, 1.8, 0.4, 1.8, 3.2, 3.2, 1.8, 0.4],
+  ],
+  [
+    [2.2, 0.6, 2.4, 4.2, 2.3, 0.5, 2.2, 4, 2.4, 1],
+    [0.5, 2.1, 3.8, 2.1, 0.5, 2, 3.8, 3.8, 2.1, 0.6],
+  ],
+  [
+    [1.4, 2.8, 1.3, 0.2, 1.7, 3.1, 1.6, 0.2, 1.6, 3],
+    [3, 1.6, 0.1, 1.5, 3, 1.6, 0.2, 0.2, 1.6, 0.3],
+  ],
+]
 export function layout(index) {
   const { heights, lengths, gaps } = stages[index]
+  const platforms = []
   let x = 0
-  return heights.map((y, i) => {
-    const end = Number((x + (lengths[i] ?? 15)).toFixed(2))
-    const tile = [i ? x : -5, end, y]
-    x = Number((end + (gaps[i] ?? 0)).toFixed(2))
-    return tile
+  function add(y, w, gap) {
+    const end = Number((x + w).toFixed(2))
+    platforms.push([x || -5, end, y])
+    x = Number((end + gap).toFixed(2))
+  }
+  heights.forEach((h, i) => {
+    if (i === 5 || i === 6) {
+      sectors[index][i - 5].forEach((y, j) => {
+        const k = (index + 3 * j + i) % 10
+        const service = platforms.length === 8 || platforms.length === 22
+        add(
+          y,
+          service ? 11 : [5, 7, 4.8, 8, 6, 5.5, 7, 4.5, 6, 8][k],
+          index === 8 ? 3.3 + k * 0.08 : 1.9 + k * 0.105,
+        )
+      })
+    }
+    add(h, i === 5 ? 8 : (lengths[i] ?? 15), gaps[i] ?? 0)
   })
+  return platforms
 }
 
 // The last three transmissions accompany each form of the Ark.

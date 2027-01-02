@@ -1,7 +1,8 @@
+import { nearby } from './locks.js'
 // The maintenance wing sits outside the arena. All coordinates and moving
 // surfaces are shared by physics, the 3D view and the compatibility renderer.
-export const origin = 150
-export const relayIndex = 5
+export const origin = 420
+export const relayIndex = 15
 export const routes = [
   // room, control, recovered message, left lift, right lift, central height
   ['風眼機庫', '收起導風翼，停止順風', '風機的轉速紀錄裡，藏著第一段呼吸聲。', 'ferry', 'rise', 1.2],
@@ -114,6 +115,7 @@ export function relocate(g, platform) {
 export function reachRelay(g) {
   const r = g.route
   r.saved = true
+  g.locks[0].open = true
   for (const e of g.enemies) if (e.home <= g.platforms[relayIndex][1]) e.hp = 0
   g.hero.immune = Math.max(g.hero.immune, 1.5)
   if (r.cleared) g.hazards = []
@@ -133,6 +135,11 @@ export function leaveRoom(g) {
 }
 export function interact(g, emit) {
   const r = g.route
+  const lock = nearby(g)
+  if (lock) {
+    g.activeLock = lock
+    return
+  }
   const action = routeAction(g)
   if (!action) return
   if (action === 'enter') {
@@ -152,6 +159,8 @@ export function interact(g, emit) {
   emit(action === 'collect' ? 'collect' : 'charged', g.hero.x, g.hero.y + 1)
 }
 export function routePrompt(g) {
+  const lock = nearby(g)
+  if (lock) return lock.title
   const route = routes[g.level]
   return {
     enter: '進入密室・' + route.name,

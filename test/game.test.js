@@ -1,3 +1,4 @@
+import { unlock } from './solve.js'
 import { stats } from '../src/training.js'
 import { routeAction } from '../src/exploration.js'
 import { unlocked, stages, pilots } from '../src/campaign.js'
@@ -24,7 +25,8 @@ test('ready and pause freeze the simulation', () => {
 
 test('jump, collect all shards and reach the gate with normal inputs', () => {
   const g = start()
-  for (let frame = 0; frame < 5000 && g.mode === 'playing'; frame++) {
+  for (let frame = 0; frame < 10500 && g.mode === 'playing'; frame++) {
+    unlock(g)
     const edge = g.platforms[g.checkpoint][1]
     tick(g, {
       right: !g.boss.active,
@@ -146,7 +148,7 @@ for (const [level, s] of stages.entries()) {
             : createGame(level, unit)
           g.mode = 'playing'
           const forms = new Set()
-          for (let n = 0; g.mode === 'playing' && n < 6500; n++) {
+          for (let n = 0; g.mode === 'playing' && n < 12500; n++) {
             const { hero: p, boss: b } = g
             if (explore && (g.route.active || routeAction(g) === 'enter')) {
               const action = routeAction(g)
@@ -161,6 +163,7 @@ for (const [level, s] of stages.entries()) {
             }
             if (b.active) forms.add(b.phase)
             const dx = b.x - p.x
+            unlock(g)
             const edge = g.platforms[g.checkpoint][1]
             const jump = p.ground && (b.active ? b.y - b.h > 2.3 || b.rush > 0 : p.x >= edge - 0.8)
             const distance = unit === 1 ? 1.87 : 5
@@ -177,7 +180,12 @@ for (const [level, s] of stages.entries()) {
               special: trained && b.active && !p.special && Math.abs(dx) < 8,
             })
           }
-          assert.equal(g.mode, 'won')
+          assert.equal(
+            g.mode,
+            'won',
+            JSON.stringify([g.mode, g.checkpoint, g.hero.hp, g.hero.x, g.time]),
+          )
+          assert.ok(g.locks.every((l) => l.open))
           assert.ok(g.route.saved)
           assert.equal(g.route.cleared, explore)
           assert.ok(g.shards.every((s) => s.taken))

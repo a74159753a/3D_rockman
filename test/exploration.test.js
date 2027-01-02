@@ -1,3 +1,4 @@
+import { unlock } from './solve.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createGame, tick, resumeArena, retryBoss } from '../src/game.js'
@@ -18,7 +19,8 @@ test('a real landing snapshots the relay once, independent of the boss slot', ()
   const g = createGame(1, 1, 'wind')
   g.mode = 'playing'
   let count = 0
-  for (let i = 0; i < 1800 && !g.route.saved; i++) {
+  for (let i = 0; i < 4400 && !g.route.saved; i++) {
+    unlock(g)
     tick(
       g,
       { right: true, fire: true, jump: g.hero.ground && g.hero.x >= g.platforms[g.checkpoint][1] - 0.8 },

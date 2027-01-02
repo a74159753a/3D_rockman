@@ -1,3 +1,4 @@
+import { volley } from './patrol.js'
 // Speed, attack period and warning lead time use the same simulation clock.
 export const difficulties = [
   {
@@ -103,49 +104,65 @@ export function planAttack(g) {
         cross([2.6])
       } else {
         fan(7, 0.21, 7)
-        rain(2, 4)
+        for (const d of [-1, 1]) shoot(p.x + 2 * d, h + 5.6, -d * 2.3, -6.1)
       }
       break
     case 1:
       if (move !== 1) for (const v of [5, 8, 11]) shoot(x, y, Math.sign(p.x - x) * v, 5, 12)
-      if (move !== 0) rain(move === 1 ? 3 : 5, 1.8)
+      if (move === 1) {
+        // Furnace slag skips across the floor below the two outer drops.
+        rain(2, 4.4)
+        shoot(x, h + 0.31, Math.sign(p.x - x || 1) * 6.7, 0)
+      } else if (move === 2) rain(5, 1.8)
       break
     case 2:
       wave()
-      if (move === 1) fan(2, 0.31, 5)
+      if (move === 1) for (const d of [-1, 1]) shoot(x, h + 0.5, d * 4.8, 3.9, 5.4)
       if (move === 2) cross([1.75, 3.4])
       break
     case 3:
-      if (move === 1) fan(3, 0.19, 7)
-      else rush()
+      if (move === 1) {
+        fan(2, 0.22, 7)
+        shoot(p.x, h + 5.2, 0, -8)
+      } else rush()
       if (move === 2) rain(3, 2.6)
       break
     case 4:
       if (move !== 1) ring(move === 2 ? 16 : 12)
-      if (move !== 0) fan(4, 0.27, 5.6)
+      if (move === 1) for (const d of [-1, 1]) for (const v of [2.7, 5.4]) shoot(x, y, d * v, 3.2, 5)
+      if (move === 2) fan(4, 0.27, 5.6)
       break
     case 5:
-      rain([5, 4, 7][move], move === 1 ? 2.7 : 1.55)
+      if (move === 1) {
+        for (const d of [-1, 1]) for (const dx of [1, 4]) shoot(p.x + d * dx, h + 5.8, -d * 2, -8.1)
+      } else rain(move === 2 ? 7 : 5)
       if (move === 2) cross([0.65])
       break
     case 6:
-      if (move === 1) rush()
-      else {
+      if (move === 1) {
+        rush()
+        for (const d of [-1, 1]) shoot(x, h + 0.38, d * 4.6, 5.2, 8.5)
+      } else {
         wave()
         rain(move === 0 ? 1 : 4, 2.3)
       }
       break
     case 7:
-      if (move !== 1) fan(3, 0.34, 7)
+      if (move !== 1) {
+        fan(3, 0.34, 7)
+        if (move === 0) shoot(left + right - x, h + 3.8, Math.sign(x - p.x) * 4.8, -2.9)
+      }
       if (move !== 0) cross(move === 2 ? [0.48, 2.8] : undefined)
       break
     case 8:
-      if (move === 1) rush()
-      else rain(move === 0 ? 4 : 6, 2.15)
+      if (move === 1) {
+        rush()
+        cross([3.3])
+      } else rain(move === 0 ? 4 : 6, 2.15)
       fan(move === 2 ? 5 : 2, 0.32, 5)
       break
     case 9:
-      if (move === 2) ring(10)
+      if (move === 2) ring(12)
       else fan(5, 0.26, 7)
       if (move) wave()
       break
@@ -171,7 +188,7 @@ export function planAttack(g) {
 }
 
 // All minions lock an aim before firing. A scout leads moving targets,
-// a sentry covers a vertical fan and a skimmer dives then retreats.
+// a sentry holds its ground and a skimmer dives then retreats.
 export function updatePatrol(g, e, i, dt, hurt) {
   const p = g.hero,
     rules = g.rules
@@ -201,18 +218,7 @@ export function updatePatrol(g, e, i, dt, hurt) {
     e.aim = { x: p.x + ahead, y: p.y + 0.93 }
   }
   if (e.cooldown > 0) return
-  const angle = Math.atan2(e.aim.y - e.y, e.aim.x - e.x)
-  for (const offset of e.kind === 1 ? [-0.28, 0, 0.28] : [0]) {
-    const v = (e.kind === 2 ? 6.2 : 5.4) * rules.speed
-    g.bullets.push({
-      x: e.x,
-      y: e.y,
-      vx: Math.cos(angle + offset) * v,
-      vy: Math.sin(angle + offset) * v,
-      life: 2.5 / rules.speed,
-      hostile: true,
-    })
-  }
+  g.bullets.push(...volley(g, e))
   e.aim = null
   e.cooldown = (e.kind === 1 ? 1.9 : 2.45) * rules.period
 }

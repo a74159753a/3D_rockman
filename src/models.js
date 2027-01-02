@@ -1,3 +1,6 @@
+import { jets, flameMap } from './fire.js'
+import { ordnance } from './ordnance.js'
+import { machine, bossBody } from './machines.js'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { flare } from './effects.js'
@@ -176,9 +179,9 @@ export function platform(scene, [a, b, y], index) {
   }
 }
 
-export function windFarm(scene) {
+export function windFarm(scene, distance) {
   const rotors = []
-  for (let i = -1; i < 11; i++) {
+  for (let i = -1; i < distance / 13 + 3; i++) {
     const x = i * 13 - 5.3,
       z = i % 2 ? -39 : -23
     const h = i % 2 ? 2.25 : 4.9
@@ -206,10 +209,9 @@ export function windFarm(scene) {
   return rotors
 }
 
-// Mission-specific equipment. Patrols use the compact version of the guardian's rig.
-function equipment(root, level, accent, boss = false, phase = 0) {
-  const rig = group(root, 0, 0, boss ? 0.14 : 0.04)
-  if (!boss) rig.scale.setScalar(0.45)
+// Guardian attachments.
+function equipment(root, level, accent, phase = 0) {
+  const rig = group(root, 0, 0, 0.14)
   const metal = [
     0x7592a3, 0x9c4021, 0x196471, 0xa0b7cf, 0x527741, 0x675587, 0xa66d30, 0x654e7b, 0xb6bfcf, 0x651529,
   ][level]
@@ -226,7 +228,7 @@ function equipment(root, level, accent, boss = false, phase = 0) {
       blade.rotation.z = angle
       blade.scale.z *= 0.52
     }
-    const count = boss ? 5 : 3
+    const count = 5
     switch (level) {
       case 0: // Compressor with swept stator blades
         rim(1.37, 0.25, 0.03, 0.63, 0.092, metal)
@@ -408,58 +410,28 @@ function equipment(root, level, accent, boss = false, phase = 0) {
   }
 }
 
-export function drone(scene, kind, level, color) {
+const kit = { mesh, group, cyl, orb, cable }
+export function drone(scene, kind, level, color, templates = new Map()) {
   const root = group(scene)
-  // A gimballed targeting lens between paired ducted fans.
-  box(root, ink, 0, 0, 0, 0.94, 0.39, 0.62)
-  box(root, steel, 0, 0.145, 0, 0.67, 0.21, 0.68)
-  box(root, 0x97351e, 0, 0.258, -0.016, 0.51, 0.063, 0.49)
-  box(root, 0x373d42, 0, -0.142, 0, 0.52, 0.23, 0.67)
-  for (const [z, r, c] of [
-    [0.32, 0.248, ink],
-    [0.381, 0.212, steel],
-    [0.417, 0.187, ink],
-    [0.449, 0.155, 0x881904],
-  ]) {
-    cyl(root, c, 0, 0, z, r, 0.095, 1, 24).rotation.x = Math.PI / 2
+  if (!templates.has(kind)) {
+    const frame = new T.Group()
+    const body = machine(frame, level, color, kit)
+    body.patrol(kind)
+    bake(frame, alloy(0.55, 0.69, 0.009))
+    templates.set(kind, { parts: frame.children.filter((o) => o.isMesh), nozzles: body.nozzles })
   }
-  orb(root, 0xff4913, 0, 0, 0.509, 0.205, 0.205, 0.075, true)
-  orb(root, 0xffedba, 0, 0, 0.54, 0.104, 0.104, 0.031, true)
-  for (const s of [-1, 1]) {
-    if (kind === 1) {
-      if (s === 1) box(root, steel, 0, -0.52, 0, 0.7, 0.63, 0.57)
-      box(root, ink, s * 0.38, -0.692, 0, 0.33, 0.28, 0.83)
-      box(root, amber, s * 0.38, -0.48, 0, 0.32, 0.18, 0.76)
-      box(root, steel, s * 0.49, 0.02, 0.07, 0.22, 0.61, 0.46)
-      box(root, ink, s * 0.49, 0.08, 0.39, 0.15, 0.151, 0.52)
-      box(root, 0xff8651, s * 0.49, 0.08, 0.654, 0.078, 0.081, 0.025, true)
-      continue
+  const { parts, nozzles } = templates.get(kind)
+  root.userData.exhaust = jets(root, nozzles)
+  for (const part of parts) {
+    const copy = part.clone()
+    if (copy.material.emissive) {
+      copy.material = copy.material.clone()
+      root.userData.armor = copy
     }
-    if (level !== 0) {
-      box(root, steel, s * 0.4, 0.24, 0.28, 0.13, 0.13, 0.13)
-      if (kind === 2) box(root, color, s * 0.34, -0.27, 0, 0.1, 0.41, 0.14, true).rotation.z = s * 0.71
-      continue
-    }
-    const duct = group(root, s * 0.65, 0.045, 0)
-    duct.rotation.z = s * 0.14
-    cyl(duct, ink, 0, 0, 0, 0.304, 0.21, 1, 20)
-    cyl(duct, 0xb23b17, 0, 0.075, 0, 0.309, 0.062, 1, 20)
-    cyl(duct, steel, 0, 0.078, 0, 0.251, 0.066, 1, 20)
-    cyl(duct, ink, 0, 0.117, 0, 0.212, 0.05, 1, 20)
-    cyl(duct, steel, 0, -0.138, 0, 0.199, 0.082, 1.25, 16)
-    cyl(duct, 0xff8934, 0, -0.191, 0, 0.173, 0.024, 1, 16, true)
-    for (let j = 0; j < 6; j++)
-      box(duct, joint, 0, 0.15, 0, 0.424, 0.018, 0.024).rotation.y = (j * Math.PI) / 6
-    box(root, steel, s * 0.391, -0.178, 0, 0.076, 0.37, 0.26).rotation.z = s * -0.31
-    box(root, ink, s * 0.301, 0.377, -0.21, 0.022, 0.434, 0.026)
-    box(root, 0xff4e18, s * 0.301, 0.593, -0.21, 0.026, 0.038, 0.029, true)
-    box(root, 0xff5627, s * 0.357, 0.072, 0.322, 0.121, 0.028, 0.033, true)
+    root.add(copy)
   }
-  equipment(root, level, color)
-  bake(root, alloy(0.72, 0.78, 0.002))
-  root.userData.kind = kind
-  root.userData.eye = orb(root, 0xfffaca, 0, 0, 0.569, 0.28, 0.28, 0.06, true)
-  root.userData.armor = root.children.find((o) => o.material?.emissive)
+  root.userData.eye = orb(root, 0xfffbdd, 0, 0, 0.65, 0.19, 0.19, 0.04, true)
+  root.userData.eye.visible = false
   return root
 }
 export function shard(scene) {
@@ -524,7 +496,7 @@ function plasma(pistol) {
   trails.set(pistol, material)
   return material
 }
-export function projectile(scene, hostile, pistol = false) {
+export function projectile(scene, hostile, pistol = false, level = 0) {
   const obj = group(scene)
   if (!hostile) {
     const trail = new T.Mesh(new T.PlaneGeometry(1.72, pistol ? 0.31 : 0.66), plasma(pistol))
@@ -532,10 +504,14 @@ export function projectile(scene, hostile, pistol = false) {
     obj.add(trail)
     return obj
   }
-  flare(obj, 0, 0, 0.02, 1.14, 0xff4112)
-  flare(obj, -0.28, 0, 0, 1.55, 0xff4112).scale.y = 0.27
-  orb(obj, 0xff4112, 0, 0, 0, 0.27, 0.179, 0.164, true)
-  orb(obj, 0xfffbd3, 0, 0, 0.088, 0.25, 0.1, 0.11, true)
+  const map = new T.CanvasTexture(ordnance(level))
+  map.colorSpace = T.SRGBColorSpace
+  const bolt = new T.Mesh(
+    new T.PlaneGeometry(1.6, 0.96),
+    new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false }),
+  )
+  bolt.position.x = -0.18
+  obj.add(bolt)
   return obj
 }
 
@@ -647,17 +623,12 @@ export function guardian(scene, level, color, phase = 0) {
   const root = group(scene)
   const core = group(root)
   const hull = level === 9 ? [0x8b1728, 0x6237b9, 0xff9a23][phase] : color
-  orb(core, ink, 0, 0, 0, 1.97, 1.92, 1.38)
-  for (const s of [-1, 1]) {
-    box(core, steel, s * 0.69, 0.06, 0.15, 0.46, 1.3, 0.84).rotation.z = -s * 0.23
-    box(core, hull, s * 0.72, 0.26, 0.54, 0.32, 0.74, 0.22).rotation.z = -s * 0.23
-    for (let k = 0; k < 4; k++)
-      box(core, ink, s * 0.76, 0.11 + 0.11 * k, 0.666, 0.22, 0.047, 0.06).rotation.z = s * 0.3
-    box(core, hull, s * 0.42, 0.67, 0.31, 0.26, 0.94, 0.29).rotation.z = -s * 0.54
-  }
+  const body = machine(core, level, hull, kit)
+  bossBody(body, level, phase, hull)
+  const exhaust = jets(root, body.nozzles)
   housing(core, level, hull, phase)
-  equipment(core, level, hull, true, phase)
-  bake(core, alloy(0.67, 0.79, 0.003))
+  equipment(core, level, hull, phase)
+  bake(core, alloy(0.54, 0.72, 0.008))
   const plating = core.children.find((o) => o.material?.emissive)
   const flash = flare(core, 0, 0.12, 1.35, 1.9, hull, 0.62)
   const array = group(root, 0, 0, -0.28)
@@ -668,7 +639,7 @@ export function guardian(scene, level, color, phase = 0) {
     cyl(wing, steel, 0, 1.07, 0, 0.28, 1.42, 0.045, 5)
     box(wing, hull, 0, 1.24, 0.14, 0.06, 0.66, 0.044, true)
   }
-  if (!radial && level < 7) {
+  if (level === 6) {
     for (let j = 0; j < 12; j++) {
       const v = group(array)
       v.rotation.z = (j * Math.PI) / 6
@@ -676,7 +647,7 @@ export function guardian(scene, level, color, phase = 0) {
       box(v, hull, 0, 0.99, 0.25, 0.09, 0.12, 0.03, true)
     }
   }
-  if (level >= 7) {
+  if (level === 8 || level === 9) {
     for (const r of [1.39, 1.72]) {
       mesh(array, new T.TorusGeometry(r, 0.029, 5, 46), hull, 0, 0, 0.17, 1, 1, 1, true)
     }
@@ -685,6 +656,7 @@ export function guardian(scene, level, color, phase = 0) {
   return (b, t, dir) => {
     root.visible = b.active && b.phase === phase && b.hp > 0
     if (!root.visible) return
+    exhaust?.(t)
     root.position.set(b.x, Math.max(b.h + 1.5, b.y), 0)
     root.rotation.y = dir * 0.32
     array.rotation.z =
@@ -699,7 +671,7 @@ export function guardian(scene, level, color, phase = 0) {
 }
 const silverMetal = 0xc3d3de
 
-export function hazardView(scene, color) {
+export function hazardView(scene, color, level) {
   const beams = []
   return (list, t) => {
     while (beams.length < list.length) {
@@ -708,6 +680,19 @@ export function hazardView(scene, color) {
       beam.material.transparent = true
       beam.material.depthWrite = false
       beam.material.toneMapped = false
+      if (level === 1) {
+        const jet = new T.Mesh(
+          new T.PlaneGeometry(1.82, 1.15),
+          new T.MeshBasicMaterial({
+            map: flameMap(0),
+            transparent: true,
+            depthWrite: false,
+            toneMapped: false,
+          }),
+        )
+        jet.position.set(0, 0.075, 0.52)
+        beam.add(jet)
+      }
       beams.push(beam)
     }
     beams.forEach((beam, i) => {
@@ -717,6 +702,15 @@ export function hazardView(scene, color) {
       const h = a.active || a.timer < 0.84 ? a.height : 0.084
       beam.position.set(a.x, a.y + h / 2, 0)
       beam.scale.set(1.11, h, 0.81)
+      if (level === 1) {
+        const jet = beam.children[0]
+        jet.visible = a.active
+        if (a.active) {
+          jet.material.map = flameMap(t + i * 0.16)
+          beam.material.opacity = 0
+          return
+        }
+      }
       beam.material.opacity = a.active ? 0.86 : 0.32 + 0.2 * Math.sin(22 * t)
     })
   }

@@ -1,3 +1,4 @@
+import { volley } from './patrol.js'
 import * as T from 'three'
 
 // Project the actual locked volley in world space. Traces are shared by
@@ -8,12 +9,14 @@ export function traces(g, line) {
   if (!b.active) {
     for (const e of g.enemies) {
       if (!e.hp || !e.aim) continue
-      const angle = Math.atan2(e.aim.y - e.y, e.aim.x - e.x)
-      for (const offset of e.kind === 1 ? [-0.28, 0, 0.28] : [0]) {
-        const dx = Math.cos(angle + offset),
-          dy = Math.sin(angle + offset)
-        for (let i = 0.55; i < 3.6; i += 0.48)
-          line(e.x + dx * i, e.y + dy * i, e.x + dx * (i + 0.22), e.y + dy * (i + 0.22), 0.036)
+      for (const s of volley(g, e)) {
+        const step = 0.48 / Math.max(3, Math.hypot(s.vx, s.vy))
+        const y = (t) => s.y + s.vy * t - 0.5 * s.gravity * t * t
+        for (let i = 0; i < 12 && i * step < s.life; i++) {
+          const t = i * step,
+            end = t + 0.44 * step
+          line(s.x + s.vx * t, y(t), s.x + s.vx * end, y(end), 0.04)
+        }
       }
     }
     return

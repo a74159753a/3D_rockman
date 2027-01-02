@@ -105,8 +105,32 @@ function makeRoom(scene, route, tint) {
 export function routeView(scene, game, color) {
   const [a, b, h] = game.platforms[relayIndex]
   const gate = ring(scene, (a + b) / 2, h)
+  const shutters = game.locks.map(({ x, y }) => {
+    const root = group(scene, x, y, 0)
+    const frame = group(root)
+    for (const sign of [-1, 1]) {
+      box(frame, 0x172334, 0, 3.7, sign * 1.18, 0.48, 7.4, 0.36)
+      for (let j = 0; j < 14; j++)
+        box(frame, j % 2 ? 0x435265 : 0xc88032, 0, j * 0.54 + 0.14, sign * 1.18, 0.51, 0.24, 0.41)
+    }
+    const terminal = group(root)
+    box(terminal, 0x192a3b, -1.77, 0.75, -0.93, 0.77, 1.5, 0.38)
+    box(terminal, color, -1.77, 1.2, -0.71, 0.62, 0.32, 0.08, true)
+    bake(terminal)
+    bake(frame, alloy(0.68, 0.43, 0.002))
+    const beam = group(root)
+    for (let j = 0; j < 22; j++) box(beam, 0xff6339, 0, 0.16 + j * 0.34, 0, 0.093, 0.079, 2.28, true)
+    box(beam, 0xffcb61, 0, 3.7, 1.4, 0.083, 7.4, 0.045, true)
+    bake(beam)
+    const clear = box(root, 0x67ffe1, 0, 0.035, 0, 0.6, 0.07, 2.8, true)
+    return (open) => {
+      frame.visible = beam.visible = !open
+      clear.visible = open
+    }
+  })
   let room
-  return (r, t) => {
+  return (r, t, locks) => {
+    shutters.forEach((draw, i) => draw(locks[i].open))
     gate.visible = !r.cleared
     gate.rotation.z = t * 0.5
     if (!r.active) return
@@ -144,6 +168,20 @@ export function drawRoute(ctx, g, t, tint, rect, glow, deck) {
   }
   if (!r.active) {
     const [a, b, h] = g.platforms[relayIndex]
+    for (const { x, y, open } of g.locks) {
+      rect(x - 2.16, -y - 1.5, 0.77, 1.5, '#192a3b')
+      rect(x - 2.08, -y - 1.36, 0.62, 0.32, tint)
+      if (open) {
+        rect(x - 0.42, -y - 0.09, 0.84, 0.09, '#67ffe1')
+        continue
+      }
+      rect(x - 0.24, -y - 7.4, 0.48, 7.4, '#172334')
+      const lamp = '#ff6839'
+      for (let j = 0; j < 14; j++)
+        rect(x - 0.25, -y - 0.25 - j * 0.54, 0.51, 0.24, j % 2 ? '#435265' : '#c88032')
+      rect(x - 0.06, -y - 7.4, 0.12, 7.4, lamp)
+      for (let j = 0; j < 14; j++) glow(x, -y - 0.18 - j * 0.54, 0.44, lamp)
+    }
     if (!r.cleared) portal((a + b) / 2, h)
     return
   }

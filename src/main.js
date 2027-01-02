@@ -1,3 +1,5 @@
+import './stations.css'
+import { station, inspect } from './stations.js'
 import { enableSound, sound } from './audio.js'
 import { film, filming, skip, cameraShot } from './cinema.js'
 import { chargeTime, cuts } from './weapons.js'
@@ -11,7 +13,7 @@ import { trialMenu, trialPanel } from './trialMenu.js'
 import { advanceTrial, nextLevel, recordTrial, startTrial, trialTime } from './trials.js'
 import { tactics } from './tactics.js'
 import { kits, loadout } from './training.js'
-import { routes, routePrompt, leaveRoom } from './exploration.js'
+import { relayIndex, routes, routePrompt, leaveRoom } from './exploration.js'
 import { loadProgress, equipment as cores, clock, persist } from './progress.js'
 import { hangar, number, portraits } from './hangar.js'
 import { pilots, stages, forms } from './campaign.js'
@@ -136,7 +138,13 @@ async function activate(next, compatible, status) {
     ' · ' +
     next.rules.name +
     '</small>' +
-    stages[level].name
+    stages[level].name +
+    '<div id="course" hidden><i></i><b></b><b></b><b></b></div>'
+  const [a, end] = next.platforms[relayIndex]
+  const markers = [next.locks[0].x, (a + end) / 2, next.locks[1].x]
+  markers.forEach(
+    (x, i) => ($('#course').children[i + 1].style.left = ((x - 4) / (next.boss.left - 4)) * 100 + '%'),
+  )
   $('.status img').src = portraits[unit]
   $('.status img').alt = pilots[unit].name
   $('#max').textContent = game.shards.length
@@ -355,7 +363,9 @@ $('#report').onclick = () => {
   $('#select').click()
   if (!game) hub.showRecords()
 }
+$('#inspect').onclick = () => inspect(data.level)
 window.addEventListener('keydown', (e) => {
+  if (game?.activeLock || $('#intel').open) return
   if (!game) return
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
   if (filming()) {
@@ -374,7 +384,7 @@ window.addEventListener('keydown', (e) => {
 })
 window.addEventListener('keyup', (e) => held.delete(e.code))
 window.addEventListener('blur', () => {
-  if (game?.mode === 'playing') pause()
+  if (game?.mode === 'playing' && !game.activeLock) pause()
 })
 for (const button of document.querySelectorAll('[data-action]')) {
   button.onpointerdown = (e) => {
@@ -465,6 +475,13 @@ function frame(now) {
         film(game, 'boss', () => {})
       }
     }
+    if (game.activeLock && !$('#terminal').open) {
+      menu('playing')
+      station(game, (opened) => {
+        menu('playing')
+        if (opened) effect('charged', game.hero.x, game.hero.y + 1)
+      })
+    }
     routeHUD()
     const p = game.hero
     if (game.build.unlocked) {
@@ -499,7 +516,17 @@ function frame(now) {
     $('.power i').style.transform = 'scaleX(' + (1 - game.hero.cooldown / game.dashDelay) + ')'
     $('#total').textContent = String(game.shards.filter((s) => s.taken).length).padStart(2, '0')
     const b = game.boss
-    $('#hint').style.opacity = game.time > 4 || b.active ? '0' : '1'
+    $('#hint').style.opacity = game.time > 4 || b.active || !$('#route-hud').hidden ? '0' : '1'
+    const course = $('#course')
+    course.hidden = !!game.trial || b.active || game.route.active || filming()
+    if (!course.hidden) {
+      const distance = b.left - 4
+      course.firstChild.style.transform =
+        'scaleX(' + Math.max(0, Math.min(1, (game.hero.x - 4) / distance)) + ')'
+      course.children[1].classList.toggle('passed', game.locks[0].open)
+      course.children[2].classList.toggle('passed', game.route.saved)
+      course.children[3].classList.toggle('passed', game.locks[1].open)
+    }
     $('#boss').hidden = !b.active
     if (b.active) {
       $('#boss b').textContent = stages[game.level].boss

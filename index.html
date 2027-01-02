@@ -75,7 +75,7 @@
         </div>
         <section id="orders">
           <div class="order-text">
-            <div class="order-heading"><strong id="target"></strong><span id="enemy"></span></div>
+            <div class="order-heading"><strong id="target"></strong><span id="enemy"></span><button id="inspect">敵情圖鑑</button></div>
             <div id="dispatch"></div>
             <div id="rule"></div>
             <div class="reward-line"><span id="reward"></span><span id="expedition"></span></div>
@@ -330,6 +330,25 @@
         </div>
       </section>
     </main>
+    <dialog id="intel" class="station" aria-labelledby="intel-title">
+      <label>敵情圖鑑　／　FIELD INTEL</label>
+      <h2 id="intel-title"></h2>
+      <p id="intel-path"></p>
+      <div id="contacts"></div>
+      <form method="dialog"><button>返回選關</button></form>
+    </dialog>
+    <dialog id="terminal" class="station" aria-labelledby="station-title">
+      <label id="station-id"></label>
+      <h2 id="station-title"></h2>
+      <p id="station-help"></p>
+      <output id="readout" aria-live="polite"></output>
+      <div id="switches"></div>
+      <footer>
+        <button id="station-reset">重設</button>
+        <span>點選或按數字鍵</span>
+        <button id="station-close">暫離</button>
+      </footer>
+    </dialog>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

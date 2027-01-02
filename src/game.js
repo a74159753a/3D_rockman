@@ -1,3 +1,5 @@
+import { formation } from './patrol.js'
+import { createLocks, nearby } from './locks.js'
 import {
   createRoute,
   origin,
@@ -28,25 +30,13 @@ export function createGame(
   const rules = difficultyOf(difficulty)
   const platforms = layout(level)
   const hazards = [1, 4, 7].includes(level)
-    ? [2, 4, 6, 8].map((i) => {
+    ? [2, 4, 6, 10, 12, 14, 17, 19, 21, 24, 26, 28].map((i) => {
         const [a, b, y] = platforms[i]
         return { x: (a + b) / 2, y, height: level === 7 ? 3.9 : 1.65, timer: 0.3 * i, active: false }
       })
     : []
-  const patrols = [
-    [1, 2, 4, 6, 7, 9],
-    [1, 3, 4, 5, 7, 8, 9],
-    [1, 2, 3, 5, 6, 8, 9],
-    [1, 3, 4, 6, 7, 9],
-    [1, 2, 3, 5, 7, 8, 9],
-    [1, 2, 4, 5, 6, 7, 9],
-    [1, 2, 3, 5, 6, 7, 8, 9],
-    [1, 2, 3, 4, 6, 8, 9],
-    [1, 3, 4, 5, 7, 8, 9],
-    [1, 2, 3, 4, 5, 6, 7, 8, 9],
-  ]
   const shards = []
-  for (const i of [0, 2, 4, 5, 8, 9]) {
+  for (const i of [0, 5, 12, 17, 25, 29]) {
     const [, edge, y] = platforms[i]
     for (const u of [-1, 0, 1]) {
       shards.push({
@@ -68,16 +58,17 @@ export function createGame(
     pilot,
     platforms,
     hazards,
+    locks: createLocks(level, platforms),
+    activeLock: null,
     storm: 2.5,
     boss: createBoss(level, platforms.at(-1), 0, rules),
     time: 0,
     checkpoint: 0,
     shards,
     bullets: [],
-    enemies: patrols[level].map((index, i) => {
+    enemies: formation(level).map(({ index, kind }) => {
       const [a, b, h] = platforms[index]
       const home = (a + b) / 2 + 0.45
-      const kind = level === 0 ? 0 : (level + i) % 3
       return {
         kind,
         x: home,
@@ -87,7 +78,7 @@ export function createGame(
         hp: kind === 1 ? 5 : 3,
         flash: 0,
         aim: null,
-        cooldown: (kind === 0 ? 1.45 : 0.94) * rules.period,
+        cooldown: (kind === 0 ? 1.45 : 1.28) * rules.period,
       }
     }),
     hero: {
@@ -122,13 +113,13 @@ export function createGame(
 }
 
 export function tick(g, keys, emit = () => {}) {
-  if (g.mode !== 'playing') return
+  if (g.mode !== 'playing' || g.activeLock) return
   g.time += step
   const { hero: p, level, pilot, route: r } = g
   if (keys.interact) {
     const inside = r.active
     interact(g, emit)
-    if (inside !== r.active) return
+    if (g.activeLock || inside !== r.active) return
   }
   if (r.active) moveLifts(g, step)
   const platforms = r.active ? r.platforms : g.platforms
@@ -174,21 +165,26 @@ export function tick(g, keys, emit = () => {}) {
   if (keys.special) specialAttack(g, keys, emit)
   attack(g, keys, step, emit)
   if (g.mode !== 'playing') return
-  // Let players read the relay prompt without drifting off the deck.
-  const atRelay = !axis && routeAction(g) === 'enter'
-  if (atRelay) p.vx = 0
+  // Let players read the interaction prompt without drifting off the deck.
+  const reading = !axis && (routeAction(g) === 'enter' || !!nearby(g))
+  if (reading) p.vx = 0
   const ice = level === 3 && field
   p.vx = ice ? p.vx + clamp(axis * 6.3 - p.vx, -26 * step, 26 * step) : axis * 6.3
   let vx = p.dash ? p.dashDir * 17 : p.vx
-  if (field && !p.dash && !atRelay) {
+  if (field && !p.dash && !reading) {
     if (level === 0 && !p.ground) vx += 0.55
     if (level === 2) vx -= Math.max(0, Math.sin(g.time * 2.4)) * 1.1
     if (level === 6 && p.ground) vx += g.checkpoint % 2 ? 1.08 : -1.08
   }
+  const gate = !g.boss.active && !r.active && g.locks.find((l) => !l.open)
   const prevX = p.x
   p.x = r.active
     ? clamp(p.x + vx * step, origin + 0.4, origin + (r.online ? 33.6 : 18.6))
-    : clamp(p.x + vx * step, g.boss.active ? g.boss.left + 0.42 : 0, g.boss.right - 0.42)
+    : clamp(
+        p.x + vx * step,
+        g.boss.active ? g.boss.left + 0.42 : 0,
+        gate ? gate.x - 0.55 : g.boss.right - 0.42,
+      )
   p.run += Math.abs(vx) * step * 2.6
   const prevY = p.y
   if (!p.dash) {
@@ -214,6 +210,7 @@ export function tick(g, keys, emit = () => {}) {
       else if (i > g.checkpoint) {
         g.checkpoint = i
         if (i === relayIndex) {
+          p.hp = maxHP
           reachRelay(g)
           emit('relay', p.x, p.y + 1)
         }
@@ -223,7 +220,7 @@ export function tick(g, keys, emit = () => {}) {
   }
 
   function hurt(fall = false) {
-    if (!fall && (p.immune || p.dash || atRelay)) return
+    if (!fall && (p.immune || p.dash || reading)) return
     p.immune = g.core === 'arc' ? 1.8 : 1.25
     if (!fall && p.shield) {
       p.shield = false
@@ -280,7 +277,7 @@ export function tick(g, keys, emit = () => {}) {
     }
   }
   for (const [i, e] of g.enemies.entries()) {
-    if (e.hp) updatePatrol(g, e, i, step, hurt)
+    if (e.hp && (!gate || e.home < gate.x)) updatePatrol(g, e, i, step, hurt)
     if (!p.hp) return
   }
   const wave = pilot === 1 ? g.bullets.find((b) => b.wave) : null
@@ -291,7 +288,10 @@ export function tick(g, keys, emit = () => {}) {
     b.vy -= (b.gravity || 0) * flight
     b.y += flight * b.vy
     b.life -= flight
-    if (platforms.some(([a, end, h]) => b.x >= a && b.x <= end && b.y < h && b.y > h - 1.7)) {
+    if (
+      (gate && b.x >= gate.x) ||
+      platforms.some(([a, end, h]) => b.x >= a && b.x <= end && b.y < h && b.y > h - 1.7)
+    ) {
       b.life = 0
       emit('hit', b.x, b.y)
       continue
@@ -348,6 +348,7 @@ export function retryBoss(previous) {
   g.route.cleared = previous.route.cleared
   g.shards = previous.shards.map((s) => ({ ...s }))
   g.checkpoint = g.platforms.length - 1
+  for (const lock of g.locks) lock.open = true
   g.hero.x = g.boss.left + 2
   g.hero.y = g.boss.h
   updateBoss(g, 0, () => {})
