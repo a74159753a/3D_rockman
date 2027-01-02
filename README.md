@@ -8,6 +8,24 @@
 
 [艾克斯出擊](docs/launch.png) · [傑洛的光劍](docs/saber.png) · [艾克賽爾出擊](docs/gunner.png) · [冶煉爐實機畫面](docs/foundry.png)
 
+## 第九階段｜首領試煉
+
+[下載遊戲 ZIP](https://github.com/a74159753a/3D_rockman/raw/refs/heads/main/downloads/SkyRelay-Blue.zip) · [單王實機畫面](docs/trial-arena.png) · [戰間補給](docs/trial-supply.png) · [分段計時](docs/trial-finish.png)
+
+解壓縮後開啟 `SkyRelay-Blue.html`，從主選單選 **首領試煉**。選擇角色和難度後，按下方的開始按鈕或「相容模式出擊」直接進入競技場。移動或攻擊才會開始計時，暫停、載入與補給時間都不計入成績。
+
+![首領試煉選單](docs/trials.png)
+
+| 模式 | 內容 | 開放條件 |
+| --- | --- | --- |
+| 單王練習 | 點選首領查看所在關卡及弱點，直接練習該場戰鬥 | 八位主關首領立即開放。第九、十位隨戰役關卡解鎖 |
+| 三王連戰 | 裂風翼 → 熔核重錘 → 幻光迴路 | 立即開放 |
+| 十王連戰 | 依序挑戰十關首領，最終戰須連續擊破三個形態 | 完成戰役終章 |
+
+試煉使用固定 Lv.4 配點，每項能力各 1 點，開放特武與被動技能，不裝備核心。按 J 攻擊、K 施放特武、Esc 暫停。連戰選單可以預覽各戰弱點，出擊一律從第一戰開始。剩餘生命帶到下一戰，選「修復」可回復 3 格，最多 8 格。選「超載」則讓下一戰的特武傷害加倍。落敗或重新挑戰會從第一戰重來。
+
+完成整個挑戰後，選單會按模式、角色與難度顯示最快時間。單王練習另依首領分開記錄。試煉紀錄可透過「戰績與存檔」匯出與合併，不會改寫戰役的通關、強化點、核心、中途或首領存檔。
+
 ## 頭盔與護頸
 
 ![艾克斯的正面、斜側面與側面](docs/models/ray-fit.png)
@@ -212,6 +230,7 @@ npm run dev
 - `src/training.js` 計算強化點、配點上限及戰鬥數值，`src/workshop.js` 管理強化介面。
 - `src/exploration.js` 定義密室、移動平台、控制台與探索獎勵。`src/routeView.js` 在兩種顯示模式下共用相同的地形和互動位置。
 - `src/tactics.js` 管理難度、巡邏兵行為與首領攻擊計畫。`src/telegraph.js` 使用已鎖定的彈道為兩種顯示模式繪製攻擊預警。
+- `src/trials.js` 處理試煉開放條件、戰間補給與計時紀錄，`src/trialMenu.js` 控制選單及分段成績。
 - `src/game.js` 以每秒 120 步模擬操作與碰撞。`src/weapons.js` 控制武器，`src/combo.js` 將每次命中對應到揮劍動作。`src/encounter.js` 處理環境危險與首領階段。
 - `src/rig.js` 載入所選角色，混合跑跳、衝刺和武器動作。模型讀取失敗時使用 `src/pilot.js` 的輕量角色。`src/models.js` 建立 3D 場景、雜兵和首領。
 - `src/canvasView.js` 負責相容模式。修改角色或敵人模型後，可先執行 `npm run dev`，再用已安裝 Playwright 與 Chromium 的 Python 執行 `python3 tools/characters/bake_atlas.py http://localhost:5173/` 重建 `public/battle.webp`、三張 `crew*.png` 選角與狀態頭像及 `pilot.png`。連接埠依 Vite 輸出調整。

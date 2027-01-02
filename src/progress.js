@@ -1,6 +1,7 @@
 // Campaign data survives changes to meshes, renderers and scene objects.
 // IDs follow campaign.js. Equipment can come from missions or exploration.
 import { difficulties, difficultyOf } from './tactics.js'
+import { trialRecords } from './trials.js'
 import { relicCores } from './exploration.js'
 import { budget, validateTraining, spent } from './training.js'
 import { pilots, stages, unlocked } from './campaign.js'
@@ -74,6 +75,7 @@ export function normalize(raw = {}) {
     cleared,
     records,
     times,
+    trials: trialRecords(raw.trials, cleared),
     difficulty: difficultyOf(raw.difficulty).id,
     relics,
     midpoint: readSave(raw.midpoint, true),
@@ -142,6 +144,9 @@ export function restore(current, text) {
   for (const [i, row] of Object.entries(current.times)) {
     for (const [id, seconds] of Object.entries(row)) recordTime(result, i, id, seconds)
   }
+  for (const [key, seconds] of Object.entries(current.trials)) {
+    result.trials[key] = Math.min(seconds, result.trials[key] ?? Infinity)
+  }
   // Allocations are alternatives, not cumulative purchases. Keep each
   // local build unless it is empty, then use that pilot's imported one.
   result.training = current.training.map((row, i) =>
@@ -172,10 +177,10 @@ function snapshot(g) {
   }
 }
 export function saveArena(data, g) {
-  if (g.boss.active && g.boss.phase === 0) data.checkpoint = snapshot(g)
+  if (!g.trial && g.boss.active && g.boss.phase === 0) data.checkpoint = snapshot(g)
 }
 export function saveRelay(data, g) {
-  if (!g.route.saved || g.boss.active) return ''
+  if (g.trial || !g.route.saved || g.boss.active) return ''
   data.midpoint = { ...snapshot(g), mid: true }
   if (!g.route.cleared) return '中途進度已記錄'
   if (data.relics.includes(g.level)) return '密室已完成'
@@ -184,7 +189,7 @@ export function saveRelay(data, g) {
   return '記憶片 ' + data.relics.length + ' / 10' + (reward ? '　獲得核心・' + reward.name : '')
 }
 export function completeMission(data, g) {
-  if (g.mode !== 'won' || !validLevel(g.level, data.cleared)) return ''
+  if (g.trial || g.mode !== 'won' || !validLevel(g.level, data.cleared)) return ''
   const i = g.level
   const before = budget(data)
   const fresh = !data.cleared.includes(i)
@@ -198,6 +203,7 @@ export function completeMission(data, g) {
   if (fresh && cores[i]) messages.push('獲得核心　' + cores[i].name)
   if (fresh && i < 8 && unlocked(8, data.cleared)) messages.push('已解鎖　雅各外環')
   if (fresh && i === 8) messages.push('已解鎖　方舟最深處')
+  if (i === 9 && fresh) messages.push('已解鎖　首領試煉・十王連戰')
   if (i === 9) messages.push('戰役完成　結局紀錄 ' + data.endings.length + ' / 3')
   const earned = budget(data) - before
   if (earned) messages.push('每位角色獲得 ' + earned + ' 點強化點，返回選關可配點。')

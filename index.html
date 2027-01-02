@@ -16,6 +16,7 @@
         <div class="subtitle">月蝕回聲</div>
         <nav aria-label="戰役">
           <button id="enter">開始戰役</button>
+          <button id="trial-entry">首領試煉</button>
           <button data-records>戰績與存檔</button>
           <button data-options>操作與設定</button>
         </nav>
@@ -88,6 +89,38 @@
         <div class="foot"><span>《洛克人 X8》非官方後日談</span><span id="storage"></span></div>
       </div>
     </section>
+    <dialog id="trials" class="terminal" aria-labelledby="trial-heading">
+      <form method="dialog"><button aria-label="關閉">✕</button></form>
+      <h2 id="trial-heading">首領試煉 <em>BOSS RUSH</em></h2>
+      <div class="trial-grid">
+        <div>
+          <div id="courses" class="trial-options" aria-label="試煉類型">
+            <button>單王練習</button><button>三王連戰</button><button>十王連戰</button>
+          </div>
+          <div id="target-art">
+            <div id="target-scene"></div>
+            <div id="target-mech"></div>
+            <div id="target-data">
+              <div id="target-id"></div><strong id="target-name"></strong>
+              <div id="target-map"></div><div id="target-weak"></div>
+            </div>
+          </div>
+          <div id="opponents" aria-label="首領列表"></div>
+          <p id="trial-info"></p>
+        </div>
+        <div class="trial-setup">
+          <h3>出擊角色</h3>
+          <div id="trial-pilots" class="trial-options"></div>
+          <p id="trial-kit"></p>
+          <h3>挑戰難度</h3>
+          <div id="trial-difficulty" class="trial-options"></div>
+          <div id="trial-best"><span>個人最佳</span><strong></strong></div>
+          <button id="trial-start">開始試煉　›</button>
+          <button id="trial-canvas">相容模式出擊</button>
+          <div id="trial-message" role="status"></div>
+        </div>
+      </div>
+    </dialog>
     <dialog id="workshop" class="terminal" aria-labelledby="training-header">
       <form method="dialog"><button aria-label="關閉">✕</button></form>
       <h2 id="training-header">角色強化</h2>
@@ -225,6 +258,7 @@
         </div>
         <div class="stage"><small>STAGE 01</small>雲海風電場</div>
         <div class="tools">
+          <div id="trial-clock" hidden></div>
           <div class="score">
             <svg viewBox="0 0 26 34">
               <path fill="#ffad16" d="M13 0 26 17 13 34 0 17z" />
@@ -280,7 +314,13 @@
           <small>SKY RELAY</small>
           <h1></h1>
           <p></p>
+          <div id="trial-splits" hidden></div>
           <button id="resume">繼續遊戲</button>
+          <div id="trial-supplies" hidden>
+            <button id="repair">修復　回復 3 格生命</button>
+            <button id="boost">超載　下一戰特武傷害 ×2</button>
+          </div>
+          <div id="trial-loading" role="status" hidden></div>
           <button id="leave-room" hidden>離開密室，返回主線</button>
           <button id="report" hidden>查看戰役總結</button>
           <button id="select">返回選關</button>

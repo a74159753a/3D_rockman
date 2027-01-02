@@ -112,7 +112,7 @@ export function specialAttack(g, keys, emit) {
       vx: dx * speed,
       vy: dy * speed,
       life: pilot === 1 ? 1 : 0.72,
-      damage: offset ? 3 : build.damage,
+      damage: (offset ? 3 : build.damage) * (g.trial?.boost ? 2 : 1),
       special: true,
       power: pilot === 0,
       wave: pilot === 1,

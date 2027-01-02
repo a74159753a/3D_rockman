@@ -6,10 +6,13 @@ import './hangar.css'
 import './base.css'
 import './workshop.css'
 import './battle.css'
+import './trials.css'
+import { trialMenu, trialPanel } from './trialMenu.js'
+import { advanceTrial, nextLevel, recordTrial, startTrial, trialTime } from './trials.js'
 import { tactics } from './tactics.js'
 import { kits, loadout } from './training.js'
 import { routes, routePrompt, leaveRoom } from './exploration.js'
-import { loadProgress, equipment as cores, clock } from './progress.js'
+import { loadProgress, equipment as cores, clock, persist } from './progress.js'
 import { hangar, number, portraits } from './hangar.js'
 import { pilots, stages, forms } from './campaign.js'
 import { createGame, retryBoss, tick, step, resumeArena, maxHP } from './game.js'
@@ -104,18 +107,36 @@ async function recover(error) {
 
 const data = loadProgress()
 const hub = hangar(data, async ({ level, unit, compatible, status, core, checkpoint }) => {
-  enableSound()
   const build = loadout(data, unit)
   const next = checkpoint
     ? resumeArena(checkpoint, build)
     : createGame(level, unit, core, build, data.difficulty)
+  await activate(next, compatible, status)
+  if (!checkpoint?.mid) film(game, checkpoint ? 'boss' : 'start', () => menu('ready'))
+})
+const openTrials = trialMenu(data, portraits, activate)
+async function activate(next, compatible, status) {
+  enableSound()
+  const { level, pilot: unit, build, trial } = next
   const ready = await prepare(next, compatible, status)
+  view?.dispose()
+  $('main').classList.toggle('trial', !!trial)
+  $('.score').hidden = !!trial
+  $('#trial-clock').hidden = !trial
+  if (trial) $('#trial-clock').textContent = clock(trialTime(next))
   game = next
   view = ready
   acc = 0
   last = performance.now()
   $('.stage').innerHTML =
-    '<small>STAGE ' + number(level) + ' · ' + next.rules.name + '</small>' + stages[level].name
+    '<small>' +
+    (trial
+      ? trial.course.name + ' ' + number(trial.splits.length) + '/' + trial.course.levels.length
+      : 'STAGE ' + number(level)) +
+    ' · ' +
+    next.rules.name +
+    '</small>' +
+    stages[level].name
   $('.status img').src = portraits[unit]
   $('.status img').alt = pilots[unit].name
   $('#max').textContent = game.shards.length
@@ -127,8 +148,7 @@ const hub = hangar(data, async ({ level, unit, compatible, status, core, checkpo
   $('[data-action="fire"]').textContent = unit === 2 ? '拖射' : '攻擊'
   shownPhase = next.boss.active ? 0 : -1
   menu('ready')
-  if (!checkpoint?.mid) film(game, checkpoint ? 'boss' : 'start', () => menu('ready'))
-})
+}
 const health = Array.from({ length: maxHP }, () => $('.health').appendChild(document.createElement('i')))
 
 let shownPhase = -1,
@@ -244,20 +264,39 @@ function menu(mode) {
           stats +
           (notice ? '\n' + notice : '')
         : stats
+  const intermission = game.trial && mode === 'won' && nextLevel(game) !== undefined
+  $('#trial-supplies').hidden = !intermission
+  $('#trial-loading').hidden = true
+  $('#restart').textContent = game.trial ? '從第一戰重來' : '重新挑戰'
+  $('#trial-splits').hidden = true
+  if (game.trial && mode !== 'paused') trialPanel(game, notice)
+  if (game.trial && mode === 'paused') {
+    $('main .panel p').textContent +=
+      '\n生命 ' + game.hero.hp + ' / ' + maxHP + '　累計 ' + clock(trialTime(game))
+  }
   $('#leave-room').hidden = mode !== 'paused' || !game.route.active
-  $('#report').hidden = mode !== 'won' || !final
+  $('#report').hidden = !!game.trial || mode !== 'won' || !final
   $('#resume').hidden = mode !== 'paused'
-  const canRetry = boss.active || game.route.saved
+  const canRetry = !game.trial && (boss.active || game.route.saved)
   $('#retry').hidden = mode !== 'lost' || !canRetry
   $('#retry').textContent = boss.active ? '重試首領戰' : '從中途繼續'
-  $('#select').textContent = mode === 'won' ? '返回選關　›' : '返回選關'
+  $('#select').textContent = game.trial ? '返回試煉選單' : mode === 'won' ? '返回選關　›' : '返回選關'
+  if (intermission) {
+    $('#repair').textContent =
+      game.hero.hp === maxHP
+        ? '生命已滿'
+        : '修復　生命 ' + game.hero.hp + ' → ' + Math.min(maxHP, game.hero.hp + 3) + ' / ' + maxHP
+    $('#repair').disabled = game.hero.hp === maxHP
+    $($('#repair').disabled ? '#boost' : '#repair').focus()
+    return
+  }
   $(
     mode === 'paused' ? '#resume' : mode === 'won' ? '#select' : canRetry ? '#retry' : '#restart',
   ).focus()
 }
 let beforePause
 function pause() {
-  if (!game || filming()) return
+  if (!game || filming() || changingRound) return
   if (game.mode === 'paused') menu(beforePause)
   else if (['ready', 'playing'].includes(game.mode)) {
     beforePause = game.mode
@@ -269,7 +308,29 @@ $('#leave-room').onclick = () => {
   leaveRoom(game)
   menu('ready')
 }
+let changingRound = false
+async function changeRound(supply) {
+  if (changingRound || recovering) return
+  const panel = $('#cover .panel')
+  const status = $('#trial-loading')
+  changingRound = panel.inert = true
+  status.hidden = false
+  try {
+    const next = supply
+      ? advanceTrial(game, supply)
+      : startTrial(game.trial.course.id, game.pilot, game.rules.id, data.cleared)
+    await activate(next, $('#world').dataset.mode === 'canvas', (text) => (status.textContent = text))
+  } catch (error) {
+    console.error(error)
+    status.textContent = '載入失敗，請重試或返回試煉選單。'
+  } finally {
+    changingRound = panel.inert = false
+  }
+}
+$('#repair').onclick = () => changeRound('repair')
+$('#boost').onclick = () => changeRound('boost')
 $('#restart').onclick = () => {
+  if (game.trial) return changeRound()
   shownPhase = -1
   game = createGame(game.level, game.pilot, game.core, game.build, game.rules.id)
   menu('ready')
@@ -280,10 +341,15 @@ $('#retry').onclick = () => {
   menu('ready')
 }
 $('#select').onclick = () => {
-  if (recovering) return
+  if (recovering || changingRound) return
+  const trial = game.trial
   view.dispose()
   game = view = null
-  hub.open()
+  if (trial) {
+    $('main').hidden = true
+    $('#title').hidden = false
+    openTrials()
+  } else hub.open()
 }
 $('#report').onclick = () => {
   $('#select').click()
@@ -346,13 +412,16 @@ function routeHUD() {
   const panel = $('#route-hud')
   const button = $('#interact')
   const info = $('#route-status')
-  const message = r.active
-    ? routes[game.level].name +
-      '　／　' +
-      (r.online ? '通道開啟，前往右端回收記憶片' : '跳上移動平台，在中央啟動控制台')
-    : game.time < r.until
-      ? r.toast
-      : ''
+  const message =
+    game.trial && game.mode === 'ready'
+      ? '移動或攻擊開始計時　／　J 攻擊　K 特武'
+      : r.active
+        ? routes[game.level].name +
+          '　／　' +
+          (r.online ? '通道開啟，前往右端回收記憶片' : '跳上移動平台，在中央啟動控制台')
+        : game.time < r.until
+          ? r.toast
+          : ''
   panel.hidden = !(message || prompt)
   if (message !== info.textContent) info.textContent = message
   button.hidden = !prompt
@@ -380,9 +449,17 @@ function frame(now) {
     if (!filming()) {
       if (game.mode === 'lost') menu('lost')
       else if (game.mode === 'won') {
-        notice = hub.complete(game)
-        film(game, 'end', () => menu('won'))
-      } else if (game.boss.active && game.boss.phase !== shownPhase) {
+        if (game.trial) {
+          const best = data.trials[game.trial.key]
+          notice = best ? '個人最佳　' + clock(best) : ''
+          if (recordTrial(data, game))
+            notice = persist(data) ? '刷新個人最佳' : '新紀錄僅保留至關閉遊戲，請匯出存檔'
+          menu('won')
+        } else {
+          notice = hub.complete(game)
+          film(game, 'end', () => menu('won'))
+        }
+      } else if (!game.trial && game.boss.active && game.boss.phase !== shownPhase) {
         if (game.boss.phase === 0) hub.arena(game)
         shownPhase = game.boss.phase
         film(game, 'boss', () => {})
@@ -398,7 +475,12 @@ function frame(now) {
       $('[data-action="special"]').classList.toggle('cooling', p.special > 0)
     }
     const badge = $('#active-core')
-    badge.hidden = !game.core
+    if (game.trial) {
+      const time = clock(trialTime(game))
+      if ($('#trial-clock').textContent !== time) $('#trial-clock').textContent = time
+    }
+    badge.hidden = !game.core && !game.trial?.boost
+    if (game.trial?.boost) badge.textContent = '超載　特武 ×2'
     if (game.core) {
       const label =
         cores.find((c) => c.id === game.core).name +
